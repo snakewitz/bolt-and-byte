@@ -1,35 +1,142 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { caseOf, type Parts } from '../sim/machine/layout';
 import { portsFor, type ConnType, type PortDef } from '../sim/machine/ports';
+import { isTied } from '../sim/machine/tidy';
 import type { MachineState } from '../sim/machine/types';
-import type { Parts } from '../sim/machine/layout';
 
-/** Connector look per type: distinct shape (size) and color. */
-const LOOK: Record<ConnType, { w: number; h: number; d: number; color: number; r: number }> = {
-  atx24: { w: 0.05, h: 0.012, d: 0.018, color: 0xe9e4cf, r: 0.006 },
-  eps8: { w: 0.024, h: 0.012, d: 0.016, color: 0xf2c230, r: 0.0035 },
-  pcie8: { w: 0.021, h: 0.012, d: 0.016, color: 0x3d7bff, r: 0.0035 },
-  pcie6: { w: 0.016, h: 0.012, d: 0.016, color: 0x2ec4b6, r: 0.003 },
-  hpwr: { w: 0.02, h: 0.009, d: 0.014, color: 0xb05cff, r: 0.0035 },
-  'sata-pwr': { w: 0.02, h: 0.005, d: 0.01, color: 0x303030, r: 0.0022 },
-  'sata-data': { w: 0.012, h: 0.005, d: 0.01, color: 0xd9363e, r: 0.002 },
-  fp: { w: 0.02, h: 0.008, d: 0.012, color: 0xb6bcc6, r: 0.002 },
-  fan: { w: 0.01, h: 0.004, d: 0.008, color: 0xf0f0f0, r: 0.0018 },
+/**
+ * Connector look per type. Local frame of a connector: z = insertion axis, x = width, y = height.
+ * Every cable type has its own sleeve color, a keyed housing, a pin face and a name tag, so you can tell them apart.
+ */
+interface Look {
+  w: number;
+  h: number;
+  d: number;
+  color: number;
+  r: number;
+  /** pin grid (columns along width, rows along height) */
+  pins: [number, number];
+  tag: string;
+}
+const LOOK: Record<ConnType, Look> = {
+  atx24: { w: 0.012, h: 0.05, d: 0.018, color: 0xdcdfe6, r: 0.0042, pins: [2, 12], tag: 'ATX 24-pin' },
+  eps8: { w: 0.024, h: 0.012, d: 0.016, color: 0xf2c230, r: 0.003, pins: [4, 2], tag: 'CPU 8-pin' },
+  pcie8: { w: 0.021, h: 0.012, d: 0.016, color: 0x3d7bff, r: 0.003, pins: [4, 2], tag: 'PCIe 8-pin' },
+  pcie6: { w: 0.016, h: 0.012, d: 0.016, color: 0x2ec4b6, r: 0.003, pins: [3, 2], tag: 'PCIe 6-pin' },
+  hpwr: { w: 0.02, h: 0.009, d: 0.014, color: 0xb05cff, r: 0.0036, pins: [6, 2], tag: '12VHPWR' },
+  'sata-pwr': { w: 0.02, h: 0.006, d: 0.012, color: 0xff8a2b, r: 0.0024, pins: [5, 1], tag: 'SATA power' },
+  'sata-data': { w: 0.013, h: 0.006, d: 0.012, color: 0xe84a5f, r: 0.002, pins: [4, 1], tag: 'SATA data' },
+  fp: { w: 0.02, h: 0.008, d: 0.012, color: 0x9aa4b8, r: 0.002, pins: [5, 2], tag: 'Front panel' },
+  fan: { w: 0.01, h: 0.005, d: 0.008, color: 0xeeeeee, r: 0.0018, pins: [4, 1], tag: 'Fan' },
 };
+const SILK: Record<ConnType, string> = {
+  atx24: 'ATX 24', eps8: 'CPU 8', pcie8: 'PCIE 8', pcie6: 'PCIE 6', hpwr: '12VHPWR', 'sata-pwr': 'SATA PWR', 'sata-data': 'SATA', fp: 'F_PANEL', fan: 'FAN',
+};
+/** Insertion direction of every plug that goes into a motherboard / card socket. */
+const SOCKET_AXIS = new THREE.Vector3(-1, 0, 0);
 
-const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+const Z = new THREE.Vector3(0, 0, 1);
 const proxyGeo = new THREE.SphereGeometry(0.012, 6, 4);
 const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
-const Z = new THREE.Vector3(0, 0, 1);
+const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 
-/** Sockets, plugs and visible cables (spline tubes with sag), all in case-local space. */
+// ---------- shared textures / materials (never disposed) ----------
+const cache = new Map<string, THREE.Material>();
+function memo<T extends THREE.Material>(key: string, make: () => T): T {
+  let m = cache.get(key) as T | undefined;
+  if (!m) {
+    m = make();
+    cache.set(key, m);
+  }
+  return m;
+}
+function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+const faceMat = (t: ConnType): THREE.Material =>
+  memo(`face:${t}`, () => {
+    const [cols, rows] = LOOK[t].pins;
+    const cell = 24;
+    const tex = canvasTex(cols * cell + 8, rows * cell + 8, (g) => {
+      g.fillStyle = '#07080a';
+      g.fillRect(0, 0, 999, 999);
+      g.fillStyle = '#d9a93a';
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) g.fillRect(4 + c * cell + 6, 4 + r * cell + 6, cell - 12, cell - 12);
+    });
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 });
+  });
+const silkMat = (t: ConnType): THREE.Material =>
+  memo(`silk:${t}`, () => {
+    const tex = canvasTex(256, 48, (g) => {
+      g.fillStyle = '#e8e8dc';
+      g.font = 'bold 34px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(SILK[t], 128, 26);
+    });
+    return new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+  });
+const tagMat = (t: ConnType): THREE.SpriteMaterial =>
+  memo(`tag:${t}`, () => {
+    const tex = canvasTex(256, 64, (g) => {
+      g.fillStyle = 'rgba(12,13,16,0.9)';
+      g.fillRect(0, 0, 256, 64);
+      g.fillStyle = hex(LOOK[t].color);
+      g.fillRect(0, 0, 14, 64);
+      g.fillStyle = '#fff';
+      g.font = 'bold 30px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(LOOK[t].tag, 135, 34);
+    });
+    return new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true });
+  });
+const plain = (key: string, color: number, rough = 0.55, metal = 0.1): THREE.MeshStandardMaterial => memo(key, () => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }));
+const sleeve = (t: ConnType): THREE.Material => plain(`sleeve:${t}`, new THREE.Color(LOOK[t].color).multiplyScalar(0.85).getHex(), 0.75, 0);
+const latchMat = (t: ConnType): THREE.Material => plain(`latch:${t}`, LOOK[t].color, 0.4, 0.1);
+const glowMat = (): THREE.MeshBasicMaterial => memo('glow', () => new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, opacity: 0.5, depthWrite: false }));
+
+/** Geometry accumulated per material so the whole cable set costs a handful of draw calls. */
+class Batch {
+  private parts = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
+  add(key: string, mat: THREE.Material, g: THREE.BufferGeometry): void {
+    const e = this.parts.get(key) ?? { mat, geos: [] };
+    e.geos.push(g);
+    this.parts.set(key, e);
+  }
+  build(parent: THREE.Object3D, own: THREE.BufferGeometry[]): void {
+    for (const { mat, geos } of this.parts.values()) {
+      const merged = mergeGeometries(geos.map((g) => (g.index ? g : g.toNonIndexed())), false) ?? geos[0]!;
+      for (const g of geos) if (g !== merged) g.dispose();
+      own.push(merged);
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.castShadow = true;
+      parent.add(mesh);
+    }
+  }
+}
+
+const orient = (ax: THREE.Vector3): THREE.Quaternion => new THREE.Quaternion().setFromUnitVectors(Z, ax.clone().normalize());
+const at = (g: THREE.BufferGeometry, q: THREE.Quaternion, pos: THREE.Vector3, local: [number, number, number]): THREE.BufferGeometry => g.translate(...local).applyQuaternion(q).translate(pos.x, pos.y, pos.z);
+
+/** Sockets, plugs and visible cables (routed lanes), all in case-local space. */
 export class CableView {
   readonly group = new THREE.Group();
   proxies: THREE.Object3D[] = [];
   private geos: THREE.BufferGeometry[] = [];
-  private mats: THREE.Material[] = [];
   private held = new THREE.Group();
-  private heldGeo: THREE.BufferGeometry | null = null;
+  private heldGeos: THREE.BufferGeometry[] = [];
   private ports = new Map<string, PortDef>();
+  private content: THREE.Group | null = null;
+  private heldType: ConnType | null = null;
 
   constructor() {
     this.group.add(this.held);
@@ -40,40 +147,42 @@ export class CableView {
     return p ? new THREE.Vector3(...p.pos) : null;
   }
 
-  private connector(p: PortDef, plugged: boolean, parent: THREE.Object3D): void {
+  /** A plug (or an empty socket) as geometry: housing, colored latch, pin face. `back` = where the cable leaves. */
+  private connector(b: Batch, p: { type: ConnType; pos: THREE.Vector3; axis: THREE.Vector3 }, kind: 'plug' | 'socket' | 'stub' | 'held'): void {
     const l = LOOK[p.type];
-    const mat = new THREE.MeshStandardMaterial({ color: plugged ? l.color : p.side === 'dst' ? 0x1a1b1f : l.color, roughness: 0.55 });
-    this.mats.push(mat);
-    const m = new THREE.Mesh(boxGeo, mat);
-    m.scale.set(l.w, l.h, l.d);
-    const ax = new THREE.Vector3(...p.axis);
-    m.position.set(...p.pos).addScaledVector(ax, plugged || p.side === 'src' ? l.d / 2 : 0.001);
-    m.quaternion.setFromUnitVectors(Z, ax);
-    m.castShadow = true;
-    parent.add(m);
+    const q = orient(p.axis);
+    const dep = kind === 'socket' ? l.d * 0.6 : l.d;
+    const c: [number, number, number] = [0, 0, dep / 2];
+    b.add(kind === 'socket' ? 'socket' : 'housing', plain(kind === 'socket' ? 'socket' : 'housing', kind === 'socket' ? 0x0c0d10 : 0x17181c, 0.6), at(new THREE.BoxGeometry(l.w, l.h, dep), q, p.pos, c));
+    if (kind !== 'socket') b.add(`latch:${p.type}`, latchMat(p.type), at(new THREE.BoxGeometry(l.w * 0.45, 0.0025, dep * 0.5), q, p.pos, [0, l.h / 2 + 0.00125, dep * 0.35]));
+    else b.add('socket-rim', plain('rim', 0x2a2c33, 0.5, 0.3), at(new THREE.BoxGeometry(l.w + 0.003, l.h + 0.003, 0.0015), q, p.pos, [0, 0, dep]));
+    if (kind === 'held') b.add(`face:${p.type}`, faceMat(p.type), at(new THREE.PlaneGeometry(l.w * 0.82, l.h * 0.76).rotateY(Math.PI), q, p.pos, [0, 0, -0.0008]));
+    else if (kind !== 'plug') b.add(`face:${p.type}`, faceMat(p.type), at(new THREE.PlaneGeometry(l.w * 0.82, l.h * 0.76), q, p.pos, [0, 0, dep + 0.0008]));
   }
 
-  private tube(pts: THREE.Vector3[], type: ConnType, parent: THREE.Object3D): THREE.Mesh {
-    const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, LOOK[type].r, 6, false);
-    const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(LOOK[type].color).multiplyScalar(0.55), roughness: 0.7 });
-    this.geos.push(geo);
-    this.mats.push(mat);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.castShadow = true;
-    parent.add(mesh);
-    return mesh;
-  }
+  private lane = 0;
+  private tagN = 0;
 
-  private path(a: PortDef, end: THREE.Vector3, endAxis: THREE.Vector3 | null): THREE.Vector3[] {
+  /** Tidy route from a cable stub to a socket: out of the stub, along a lane in front of the board, up/down, then straight into the socket. */
+  private route(a: PortDef, e1: THREE.Vector3, ea: THREE.Vector3, tied: boolean, xMin: number): THREE.Vector3[] {
+    const la = LOOK[a.type];
     const p0 = new THREE.Vector3(...a.pos);
     const a0 = new THREE.Vector3(...a.axis);
-    const l = LOOK[a.type];
-    const s = p0.clone().addScaledVector(a0, l.d);
-    const e = endAxis ? end.clone().addScaledVector(endAxis, l.d) : end.clone();
-    const mid = s.clone().add(e).multiplyScalar(0.5);
-    mid.y -= 0.025 + 0.12 * s.distanceTo(e);
-    if (endAxis) mid.addScaledVector(a0.clone().add(endAxis), 0.03);
-    return [p0, s.clone().addScaledVector(a0, 0.015), mid, endAxis ? e.clone().addScaledVector(endAxis, 0.015) : e, end];
+    const s = p0.clone().addScaledVector(a0, la.d);
+    const out = s.clone().addScaledVector(a0, 0.04);
+    const k = (this.lane++ % 8) * 0.0048;
+    const ap = e1.clone().addScaledVector(ea, 0.025);
+    const bulge = tied ? 0 : 0.018;
+    const zL = Math.max(out.z, e1.z) + 0.022 + k;
+    const xL = Math.max(xMin, Math.min(s.x, ap.x) - 0.012 - k - bulge);
+    const pts = [p0, s, out, new THREE.Vector3(xL, out.y, zL), new THREE.Vector3(xL, e1.y, zL), new THREE.Vector3(xL, e1.y, e1.z), ap, e1];
+    return dedupe(pts);
+  }
+
+  private tube(b: Batch, pts: THREE.Vector3[], type: ConnType): THREE.CatmullRomCurve3 {
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    b.add(`tube:${type}`, sleeve(type), new THREE.TubeGeometry(curve, Math.max(24, pts.length * 8), LOOK[type].r, 6, false));
+    return curve;
   }
 
   rebuild(m: MachineState, parts: Parts, heldSrc: string | null, showPorts: boolean): void {
@@ -83,71 +192,148 @@ export class CableView {
     const content = new THREE.Group();
     this.group.add(content);
     this.content = content;
-    for (const p of list) {
-      this.ports.set(p.id, p);
-    }
+    for (const p of list) this.ports.set(p.id, p);
+    const c = caseOf(m, parts);
+    const xMin = c ? -c.size[0] / 2 + 0.035 : -0.1;
+    const b = new Batch();
+    const glow = new Batch();
+    const vec = (a: readonly number[]): THREE.Vector3 => new THREE.Vector3(a[0], a[1], a[2]);
+    const heldType = heldSrc ? (this.ports.get(heldSrc)?.type ?? null) : null;
+    this.heldType = heldType;
+    this.lane = 0;
+    this.tagN = 0;
     for (const p of list) {
       const dst = m.cables[p.id];
+      const pos = vec(p.pos);
+      const axis = vec(p.axis);
+      let proxyPos = pos.clone();
       if (p.side === 'src') {
         if (p.id === heldSrc) continue;
         if (dst) {
           const q = this.ports.get(dst);
           if (!q) continue;
-          const end = new THREE.Vector3(...q.pos);
-          const qa = new THREE.Vector3(...q.axis);
-          this.tube(this.path(p, end, qa), p.type, content);
-          this.connector(p, true, content);
-          this.connector(q, true, content);
-        } else {
-          const p0 = new THREE.Vector3(...p.pos);
-          const a0 = new THREE.Vector3(...p.axis);
           const l = LOOK[p.type];
-          const tip = p0.clone().addScaledVector(a0, l.d + 0.05);
+          const qa = vec(q.axis);
+          const qpos = vec(q.pos);
+          const e1 = qpos.clone().addScaledVector(qa, l.d);
+          const tied = isTied(m, p.id);
+          const pts = this.route(p, e1, qa, tied, xMin);
+          const curve = this.tube(b, pts, p.type);
+          this.connector(b, { type: p.type, pos, axis }, 'plug');
+          this.connector(b, { type: p.type, pos: qpos, axis: qa }, 'plug');
+          if (tied) this.tieBand(b, curve);
+        } else {
+          const l = LOOK[p.type];
+          const tip = pos.clone().addScaledVector(axis, l.d + 0.05);
           tip.y -= 0.03;
-          this.tube([p0, p0.clone().addScaledVector(a0, 0.03), tip], p.type, content);
-          const stub = { ...p, pos: [tip.x, tip.y, tip.z] as const };
-          this.connector(stub, false, content);
+          this.tube(b, dedupe([pos, pos.clone().addScaledVector(axis, 0.03), tip]), p.type);
+          this.connector(b, { type: p.type, pos, axis }, 'plug');
+          this.connector(b, { type: p.type, pos: tip, axis }, 'stub');
+          const tag = new THREE.Sprite(tagMat(p.type));
+          tag.scale.set(0.05, 0.0125, 1);
+          tag.position.copy(tip).addScaledVector(axis, l.d * 0.5).add(new THREE.Vector3(0, 0.022 + (this.tagN++ % 3) * 0.014, 0));
+          content.add(tag);
+          proxyPos = tip.clone().addScaledVector(axis, l.d * 0.5);
         }
-      } else if (!used.has(p.id)) this.connector(p, false, content);
+      } else if (!used.has(p.id)) {
+        this.connector(b, { type: p.type, pos, axis }, 'socket');
+        if (heldType === p.type) {
+          const l = LOOK[p.type];
+          glow.add('glow', glowMat(), at(new THREE.BoxGeometry(l.w + 0.008, l.h + 0.008, l.d * 0.6 + 0.004), orient(axis), pos, [0, 0, l.d * 0.3]));
+        }
+        if (p.id.startsWith('mb:')) {
+          const l = LOOK[p.type];
+          const lw = 0.032;
+          const sp = pos.clone().add(new THREE.Vector3(0.0052 - 0.0, 0, -(l.w / 2 + lw / 2 + 0.004)));
+          const g = new THREE.PlaneGeometry(lw, 0.0065).rotateY(-Math.PI / 2).translate(sp.x, sp.y, sp.z);
+          b.add(`silk:${p.type}`, silkMat(p.type), g);
+        }
+      }
       if (!showPorts) continue;
       const proxy = new THREE.Mesh(proxyGeo, proxyMat);
-      const pos = new THREE.Vector3(...p.pos);
-      if (p.side === 'src' && !dst && p.id !== heldSrc) pos.addScaledVector(new THREE.Vector3(...p.axis), LOOK[p.type].d + 0.05).y -= 0.03;
-      proxy.position.copy(pos);
+      proxy.position.copy(proxyPos);
       proxy.userData['portId'] = p.id;
       content.add(proxy);
       this.proxies.push(proxy);
     }
+    b.build(content, this.geos);
+    if (heldType) {
+      const before = content.children.length;
+      glow.build(content, this.geos);
+      const mesh = content.children[before] as THREE.Mesh | undefined;
+      if (mesh) {
+        const mat = glowMat();
+        mesh.onBeforeRender = () => {
+          mat.opacity = 0.35 + 0.3 * Math.sin(performance.now() / 160);
+        };
+        mesh.castShadow = false;
+      }
+    }
   }
 
-  private content: THREE.Group | null = null;
+  /** A black cable tie around the middle of a tied cable. */
+  private tieBand(b: Batch, curve: THREE.CatmullRomCurve3): void {
+    for (const t of [0.35, 0.65]) {
+      const p = curve.getPoint(t);
+      const tan = curve.getTangent(t);
+      const g = new THREE.TorusGeometry(0.0075, 0.0013, 5, 12);
+      g.applyQuaternion(orient(tan)).translate(p.x, p.y, p.z);
+      b.add('tie', plain('tie', 0x0d0e10, 0.8, 0), g);
+    }
+  }
 
   /** The cable the player is holding follows `end` (case-local). */
   setHeld(srcId: string | null, end: THREE.Vector3 | null): void {
-    this.held.clear();
-    this.heldGeo?.dispose();
-    this.heldGeo = null;
+    for (const ch of [...this.held.children]) this.held.remove(ch);
+    for (const g of this.heldGeos) g.dispose();
+    this.heldGeos = [];
     const p = srcId ? this.ports.get(srcId) : undefined;
     if (!p || !end) return;
-    const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(this.path(p, end, null)), 24, LOOK[p.type].r, 6, false);
-    this.heldGeo = geo;
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color(LOOK[p.type].color).multiplyScalar(0.7), roughness: 0.7 }));
-    this.held.add(mesh);
     const l = LOOK[p.type];
-    const c = new THREE.Mesh(boxGeo, new THREE.MeshStandardMaterial({ color: l.color }));
-    c.scale.set(l.w, l.h, l.d);
-    c.position.copy(end);
-    this.held.add(c);
+    const p0 = new THREE.Vector3(...p.pos);
+    const a0 = new THREE.Vector3(...p.axis);
+    const s = p0.clone().addScaledVector(a0, l.d);
+    const out = s.clone().addScaledVector(a0, 0.05);
+    const back = end.clone().addScaledVector(SOCKET_AXIS, l.d);
+    const mid = out.clone().add(back).multiplyScalar(0.5);
+    mid.y -= 0.02 + 0.1 * out.distanceTo(back);
+    const b = new Batch();
+    this.tube(b, dedupe([p0, s, out, mid, back.clone().addScaledVector(SOCKET_AXIS, 0.03), back]), p.type);
+    this.connector(b, { type: p.type, pos: end, axis: SOCKET_AXIS }, 'held');
+    this.connector(b, { type: p.type, pos: p0, axis: a0 }, 'plug');
+    b.build(this.held, this.heldGeos);
+    const halo = new THREE.Mesh(
+      new THREE.BoxGeometry(l.w + 0.01, l.h + 0.01, l.d + 0.01),
+      new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, opacity: 0.4, depthWrite: false }),
+    );
+    halo.quaternion.copy(orient(SOCKET_AXIS));
+    halo.position.copy(end).addScaledVector(SOCKET_AXIS, l.d / 2);
+    this.heldGeos.push(halo.geometry);
+    this.held.add(halo);
+    const tag = new THREE.Sprite(tagMat(p.type));
+    tag.scale.set(0.07, 0.0175, 1);
+    tag.position.copy(end).add(new THREE.Vector3(0, 0.03, 0));
+    this.held.add(tag);
+  }
+
+  /** Type of the cable in the hand (for HUD hints). */
+  get heldKind(): ConnType | null {
+    return this.heldType;
   }
 
   private clear(): void {
     if (this.content) this.group.remove(this.content);
     this.content = null;
     for (const g of this.geos) g.dispose();
-    for (const m of this.mats) m.dispose();
     this.geos = [];
-    this.mats = [];
     this.proxies = [];
     this.ports.clear();
   }
+}
+
+/** Remove (nearly) duplicate neighbours so the spline never sees zero-length segments. */
+function dedupe(pts: THREE.Vector3[]): THREE.Vector3[] {
+  const out: THREE.Vector3[] = [];
+  for (const p of pts) if (!out.length || out[out.length - 1]!.distanceTo(p) > 0.0015) out.push(p);
+  return out.length >= 2 ? out : pts.slice(0, 2);
 }

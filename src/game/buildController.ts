@@ -247,6 +247,8 @@ export class BuildController {
     if (!src) return;
     unplug(m, src);
     this.heldCable = src;
+    const held = portById(m, state.parts, src);
+    if (held) this.d.toast(`You are holding: ${held.label}. Plug it into a glowing socket (Q drops it).`);
     this.d.audio.clack(0.15);
     this.invalidate();
   }
