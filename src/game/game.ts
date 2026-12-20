@@ -30,7 +30,7 @@ import { buildRows } from '../sim/market/storefront';
 import { PartPortStore } from '../ui/partport';
 import type { OfferRow } from '../ui/partportPages';
 import { PartThumbs } from './partThumbs';
-import { objective } from '../sim/progress/tutorial';
+import { objectiveInfo } from '../sim/progress/tutorial';
 import { buyItem, buyPerk, dailyUpkeep, effects, perkPoints, price } from '../sim/progress/progress';
 import { PERKS, SHOP_ITEMS, BRANCH_LABEL } from '../data/perks';
 import { level as levelOf } from '../sim/jobs/jobs';
@@ -76,7 +76,16 @@ const QUALITY: Record<Quality, { shadowMap: number; pixelRatioCap: number }> = {
 /** Minutes of game time per real second (1 real minute = 12 game minutes). */
 const GAME_MIN_PER_SEC = 0.2;
 const CENTER = new THREE.Vector2(0, 0);
-const BENCH_HINT = 'RMB: orbit  \u00b7  Wheel: zoom  \u00b7  LMB drag: rotate PC  \u00b7  T: turn PC around  \u00b7  F: lay down  \u00b7  X: side panel  \u00b7  E/LMB: cables  \u00b7  hold LMB: screw  \u00b7  Space: back';
+const BENCH_KEYS: [string, string][] = [
+  ['C', 'Change view (inside / front / rear)'],
+  ['RMB', 'Orbit the camera'],
+  ['Wheel', 'Zoom'],
+  ['LMB', 'Drag: rotate PC \u00b7 Click: plug cables \u00b7 Hold: screws'],
+  ['T', 'Turn PC around'],
+  ['F', 'Lay the PC down'],
+  ['X', 'Side panel on / off'],
+  ['Space', 'Back to the shop'],
+];
 
 const COIL: Record<string, [Parameters<typeof cableCoil>[0], Parameters<typeof cableCoil>[1], number]> = {
   'cable-power': ['mains', 'c13', 0x1b1b1f],
@@ -507,10 +516,11 @@ export class Game {
     this.player.getPose(this.pPos, this.pQuat);
     this.mode = 'bench';
     this.bench.yaw = 0;
+    this.bench.onHint = (t) => this.hud.toast(t);
     this.bench.enter(this.pPos, this.pQuat);
     if (this.input.locked) document.exitPointerLock();
     this.audio.whoosh();
-    this.hud.setModeHint(BENCH_HINT);
+    this.hud.setModeHint('Workbench', BENCH_KEYS);
   }
 
   private leaveBench(): void {
@@ -679,7 +689,7 @@ export class Game {
       this.hud.toast(open ? 'The shop is now OPEN' : 'The shop is now CLOSED');
       if (open) this.audio.bell();
     }
-    this.hud.setObjective(this.settings.get().tutorial && this.started && this.overlay === 'none' ? objective(this.state, open) : null);
+    this.hud.setObjective(this.settings.get().tutorial && this.started && this.overlay === 'none' ? objectiveInfo(this.state, open) : null);
     this.hud.setStatus(this.state.money, formatClock(this.state.gameMinutes), dayNumber(this.state.gameMinutes), open);
     this.hud.setCrosshair(this.mode === 'fps' && gameplay && !this.bench.busy);
 
@@ -723,6 +733,7 @@ export class Game {
       else this.interaction.trigger('E', mode);
     }
     if (k.wasPressed('KeyT') && mode === 'bench') this.machine.turnAround();
+    if (k.wasPressed('KeyH') && this.overlay === 'none') this.hud.toggleObjective();
     if (k.wasPressed('KeyX') && mode === 'bench') {
       if (!this.machine.caseDef) this.hud.toast('Put a case on the build spot first');
       else if (this.machine.togglePanel()) this.audio.clack(0.6);

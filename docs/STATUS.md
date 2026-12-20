@@ -90,6 +90,7 @@
 - Keyboard and mouse are always connected (USB leads to the monitor hub, decorative); the monitor's power cord is permanently plugged into the strip. No USB cable kind any more (`wiring.ts`, SAVE v8 migration keeps keyboard/mouse true).
 - Cables are real: carried as a coil with plugs (`models/ports.ts` `cableCoil`), a sagging tube follows the hand after the first end is plugged, finished wires have plug models (HDMI, DP, RJ45, mains, C13) at both ends. USB sticks are real stick models.
 - Inside the PC (v0.14.0, `cableView.ts`): every cable type has its own sleeve color, keyed black connectors with pin faces and latch, name tags on loose cable ends, silkscreen labels at the board sockets, matching free sockets glow while a cable is held, cables run in tidy lanes (loose ones bulge, tied ones hug the board and get tie bands). Geometry is batched per material.
+- Bench camera (v0.14.1): key C cycles overview / inside (case laid, panel off, top-down) / front / rear; HUD goal and bench keys are compact pills that unfold on hover (goal also with H).
 - TEST MODE (flag `testPc`, default ON): a customer PC with a random fault is always on the workbench; customers do not arrive. To switch off: set `testPc: false` in `DEFAULT_FLAGS` (src/flags.ts) when the user says testing is over. Per session: `?flags=-testPc`.
 - DisplayPort removed from the whole game (HDMI only; no monitor input button; old saves drop DP wires/cables). Case fans spin while the PC runs.
 - Interior: 120 mm case fans (rear exhaust, two lit front intakes) appear when the case is large enough.

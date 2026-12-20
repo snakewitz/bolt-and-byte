@@ -1,3 +1,5 @@
+const keyChips = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\[([^\]]+)\]/g, '<kbd>$1</kbd>');
+
 /** DOM HUD: crosshair, interaction prompt, toasts, status (money/clock), carry + mode hints. */
 export class Hud {
   private crosshair: HTMLDivElement;
@@ -8,6 +10,7 @@ export class Hud {
   private modeHint: HTMLDivElement;
   private objectiveEl: HTMLDivElement;
   private lastObjective: string | null = null;
+  private peekUntil = 0;
   private lastPrompt = '';
   private lastStatus = '';
 
@@ -31,11 +34,38 @@ export class Hud {
     this.objectiveEl = root.querySelector('.objective')!;
   }
 
-  setObjective(text: string | null): void {
-    if (text === this.lastObjective) return;
-    this.lastObjective = text;
-    this.objectiveEl.hidden = !text;
-    this.objectiveEl.textContent = text ?? '';
+  /** Compact goal pill; the steps unfold on hover (or with H, or for a few seconds when the goal changes). */
+  setObjective(info: { title: string; steps: string[] } | null): void {
+    const key = info ? JSON.stringify(info) : null;
+    if (key === this.lastObjective) return;
+    this.lastObjective = key;
+    this.objectiveEl.hidden = !info;
+    if (!info) return;
+    this.objectiveEl.replaceChildren();
+    const head = document.createElement('div');
+    head.className = 'obj-head';
+    head.innerHTML = '<span class="obj-dot"></span><span class="obj-label">GOAL</span>';
+    const t = document.createElement('span');
+    t.className = 'obj-title';
+    t.textContent = info.title;
+    head.appendChild(t);
+    head.insertAdjacentHTML('beforeend', '<kbd class="obj-key">H</kbd>');
+    const body = document.createElement('ol');
+    body.className = 'obj-steps';
+    for (const s of info.steps) {
+      const li = document.createElement('li');
+      li.innerHTML = keyChips(s);
+      body.appendChild(li);
+    }
+    this.objectiveEl.append(head, body);
+    this.objectiveEl.classList.add('open');
+    clearTimeout(this.peekUntil);
+    this.peekUntil = window.setTimeout(() => this.objectiveEl.classList.remove('open'), 6000);
+  }
+
+  toggleObjective(): void {
+    clearTimeout(this.peekUntil);
+    this.objectiveEl.classList.toggle('open');
   }
 
   setCrosshair(visible: boolean): void {
@@ -75,9 +105,13 @@ export class Hud {
     if (text) this.carry.textContent = text;
   }
 
-  setModeHint(text: string | null): void {
-    this.modeHint.hidden = !text;
-    if (text) this.modeHint.textContent = text;
+  /** Compact pill with a title; the key list unfolds on hover. */
+  setModeHint(title: string | null, items: [string, string][] = []): void {
+    this.modeHint.hidden = !title;
+    if (!title) return;
+    this.modeHint.innerHTML = `<div class="mh-head"><span>${title}</span><span class="mh-i">?</span></div><div class="mh-list">${items.map(([k, l]) => `<div><span class="mh-keys">${k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</span><span>${l}</span></div>`).join('')}</div>`;
+    this.modeHint.classList.add('open');
+    window.setTimeout(() => this.modeHint.classList.remove('open'), 5000);
   }
 
   toast(text: string): void {

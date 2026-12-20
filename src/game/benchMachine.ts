@@ -96,6 +96,25 @@ export class BenchMachine {
     this.state.laid = !this.state.laid;
   }
 
+  /** Prepare the "look inside" view: lay the case down with the open side up. Returns a message when the panel is still on. */
+  showInterior(): string | null {
+    if (!this.caseDef) return null;
+    this.state.laid = true;
+    this.spinTo = Math.round(this.state.yaw / Math.PI) * Math.PI;
+    if (this.state.panelOff) return null;
+    const why = this.panelBlocked();
+    if (why) return why;
+    this.state.panelOff = true;
+    return null;
+  }
+
+  /** Stand the case up and turn its front or rear toward the camera. */
+  showOutside(rear: boolean): void {
+    if (!this.caseDef) return;
+    this.state.laid = false;
+    this.spinTo = Math.round(this.state.yaw / (Math.PI * 2)) * Math.PI * 2 + (rear ? Math.PI : 0);
+  }
+
   /** Returns false (and does nothing) when blocked, e.g. thumbscrews are in. */
   togglePanel(): boolean {
     if (!this.caseDef || this.panelBlocked()) return false;

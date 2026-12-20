@@ -23,7 +23,14 @@ canvas { display: block; width: 100%; height: 100%; }
 .badge.closed { background: #8e2b2b; }
 .carry-hint, .mode-hint { position: fixed; left: 50%; transform: translateX(-50%); padding: 5px 12px; border-radius: 6px; background: rgba(15,17,22,.7); font-size: 14px; pointer-events: none; white-space: nowrap; }
 .carry-hint { bottom: 96px; }
-.mode-hint { top: 12px; left: 12px; transform: none; max-width: 56vw; white-space: normal; font-size: 13px; line-height: 1.4; }
+.mode-hint { top: 12px; left: 12px; transform: none; padding: 0; pointer-events: auto; background: rgba(15,17,22,.82); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; font-size: 13px; overflow: hidden; backdrop-filter: blur(4px); }
+.mh-head { display: flex; align-items: center; gap: 10px; padding: 7px 12px; font-weight: 700; letter-spacing: .04em; }
+.mh-i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #ffb347; color: #ffb347; display: grid; place-items: center; font-size: 11px; }
+.mh-list { display: none; padding: 4px 12px 10px; border-top: 1px solid rgba(255,255,255,.08); }
+.mode-hint:hover .mh-list, .mode-hint.open .mh-list { display: block; }
+.mh-list > div { display: flex; align-items: center; gap: 12px; padding: 3px 0; color: #cfd2da; }
+.mh-keys { min-width: 74px; display: inline-flex; gap: 3px; }
+kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 5px; background: linear-gradient(#3a3f4a, #272b33); border: 1px solid #555b68; border-bottom-width: 2px; color: #fff; font: 600 11px system-ui, sans-serif; text-align: center; }
 .hotbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; align-items: flex-end; }
 .hotbar .slot { position: relative; width: 46px; height: 46px; border-radius: 8px; background: rgba(15,17,22,.72); border: 2px solid rgba(255,255,255,.12); display: grid; place-items: center; cursor: pointer; }
 .hotbar .slot.active { border-color: #ffb347; background: rgba(60,42,12,.85); }
@@ -148,7 +155,15 @@ canvas { display: block; width: 100%; height: 100%; }
 .mk-row button { padding: 2px 10px; margin: 0 0 0 6px; }
 
 /* ---- tutorial objective ---- */
-.objective { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); width: min(620px, 90vw); background: rgba(20,23,29,.88); border-left: 4px solid #ffb347; border-radius: 6px; padding: 8px 14px; font-size: 14px; line-height: 1.4; color: #e8e8ee; z-index: 6; pointer-events: none; }
+.objective { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); width: min(520px, 90vw); background: rgba(20,23,29,.86); border: 1px solid rgba(255,179,71,.45); border-radius: 12px; color: #e8e8ee; z-index: 6; pointer-events: auto; overflow: hidden; backdrop-filter: blur(4px); }
+.obj-head { display: flex; align-items: center; gap: 10px; padding: 7px 12px; }
+.obj-dot { width: 8px; height: 8px; border-radius: 50%; background: #ffb347; box-shadow: 0 0 8px #ffb347; }
+.obj-label { font-size: 11px; font-weight: 800; letter-spacing: .12em; color: #ffb347; }
+.obj-title { flex: 1; font-weight: 600; font-size: 14px; }
+.obj-key { opacity: .7; }
+.obj-steps { display: none; margin: 0; padding: 4px 14px 12px 34px; font-size: 13px; line-height: 1.55; color: #cfd2da; border-top: 1px solid rgba(255,255,255,.08); }
+.obj-steps li { margin: 4px 0; }
+.objective:hover .obj-steps, .objective.open .obj-steps { display: block; }
 .objective[hidden] { display: none; }
 
 .version { margin: -6px 0 12px; font-size: 12px; color: #8d93a0; text-align: center; }
