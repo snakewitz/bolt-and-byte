@@ -61,14 +61,42 @@ try {
   const tools = (await api('items')).find((i) => i.id === 'i-tools');
   check(tools && tools.y > 1.0 && tools.y < 1.2, 'tool case rests on the counter');
 
-  // workbench mode with panel off and case laid down
-  await api('teleport', 2.0, -1.0, 0, -0.2);
+  // full assembly through the test hooks: case + PSU + board + CPU + cooler + RAM + GPU + M.2
+  await api('teleport', 1.0, -1.5, 0, -0.2);
+  await api('instant', true);
   await api('enterBench');
   await page.waitForTimeout(1000);
   check((await api('benchBusy')) === true, 'bench mode active');
+  const mount = async (part, slot) => { await api('takePart', part); await api('installHeld', slot); await page.waitForTimeout(60); };
+  await mount('case-nzxt-h510', 'case');
+  await mount('psu-corsair-rm750x', 'psu');
+  await mount('mb-gigabyte-b550-aorus-elite', 'mobo');
+  // wrong parts must be refused and stay in the hands
+  await api('takePart', 'cpu-intel-core-i5-12400f');
+  await api('installHeld', 'cpu');
+  check((await api('held')) !== null, 'LGA CPU must not go into an AM4 socket');
+  await api('discardHeld');
+  await mount('cpu-amd-ryzen-5-3600', 'cpu');
+  await mount('cooler-amd-wraith-stealth', 'cooler');
+  await mount('ram-kingston-fury-beast-16-3200', 'dimm-0');
+  await mount('ram-kingston-fury-beast-16-3200', 'dimm-1');
+  await mount('gpu-asus-dual-rtx-3060', 'pcie-0');
+  await mount('sto-samsung-970-evo-plus-1tb', 'm2-0');
+  for (const f of ['mb-0', 'mb-1', 'mb-2', 'mb-3', 'm2s-0', 'gpus-0', 'gpus-1']) await api('setFastener', f, true);
+  const m2 = await api('machineState');
+  check(Object.keys(m2.mounts).length >= 7, `most parts mounted (${Object.keys(m2.mounts).join(',')})`);
   await api('togglePanel');
   await api('toggleLaid');
   await shot('3-bench');
+  await api('benchView', 0.75, 1.05, 0);
+  await shot('3a-closeup');
+  await api('setFastener', 'm2s-0', false);
+  await api('removeFrom', 'm2-0');
+  check((await api('held')) !== null, 'removed part goes into the hands');
+  await api('crateOverlay');
+  await shot('3b-crate');
+  await api('overlay', 'none');
+  await api('instant', false);
 
   await api('leaveBench').catch(() => undefined);
   await api('setTime', 23 * 60);

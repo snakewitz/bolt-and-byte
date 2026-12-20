@@ -1,0 +1,300 @@
+import * as THREE from 'three';
+import { getPart } from '../data/parts';
+import { TOOLS } from '../data/tools';
+import { checkMount } from '../sim/machine/compat';
+import { fastenersFor, slotById } from '../sim/machine/layout';
+import { canRemoveCase, canSetFastener, canUnmount, installCase, mountPart, panelLocked, removeCase, setFastener, unmountPart } from '../sim/machine/machine';
+import type { FastenerDef, ToolId } from '../sim/machine/types';
+import type { SaveGame } from '../sim/core/save';
+import type { CaseDef, PartDef } from '../sim/parts/types';
+import type { Minigames } from '../ui/minigames';
+import type { AudioManager } from './audio';
+import type { BenchMachine } from './benchMachine';
+import type { BuildView, Hit } from './buildView';
+import type { CarryController } from './carry';
+
+export interface Hover {
+  hit: Hit;
+  name: string;
+  lines: string[];
+  /** Object to glow (installed part). */
+  object: THREE.Object3D | null;
+}
+
+export interface BuildDeps {
+  state: SaveGame;
+  machine: BenchMachine;
+  view: BuildView;
+  carry: CarryController;
+  audio: AudioManager;
+  mg: Minigames;
+  toast: (t: string) => void;
+  minigameMode: () => 'full' | 'quick' | 'auto';
+  ring: HTMLElement;
+}
+
+const TITLES = { cpu: 'Seat the CPU', ram: 'Seat the RAM stick', gpu: 'Seat the graphics card', cooler: 'Mount the cooler', paste: 'Apply thermal paste' } as const;
+const toolName = (id: ToolId): string => TOOLS.find((t) => t.id === id)?.name ?? id;
+
+/** Bench-mode logic: what is under the cursor, installing/removing parts, screwing. Rules live in sim/machine. */
+export class BuildController {
+  busy = false;
+  /** Test hook: skip the minigames. */
+  instant = false;
+  private dirty = true;
+  private lastTool: ToolId | null = null;
+  private fmap: Map<string, FastenerDef> | null = null;
+  private hold: { id: string; t: number; tick: number } | null = null;
+  private warned: string | null = null;
+  private cool = false;
+
+  constructor(private d: BuildDeps) {
+    d.machine.panelBlocked = () => (panelLocked(d.state.build) ? 'Undo the side panel thumbscrews first' : null);
+    const def = this.caseDef();
+    d.machine.setCase(def);
+  }
+
+  invalidate(): void {
+    this.dirty = true;
+    this.fmap = null;
+  }
+
+  private caseDef(): CaseDef | null {
+    const uid = this.d.state.build.caseUid;
+    const inst = uid ? this.d.state.parts[uid] : undefined;
+    return inst ? (getPart(inst.defId) as CaseDef) : null;
+  }
+
+  /** Rebuild the 3D contents when something changed. */
+  sync(tool: ToolId): void {
+    if (!this.dirty && tool === this.lastTool) return;
+    this.dirty = false;
+    this.lastTool = tool;
+    this.d.view.rebuild(this.d.state.build, this.d.state.parts, tool);
+  }
+
+  heldDef(): PartDef | null {
+    const id = this.d.state.heldId;
+    const inst = id ? this.d.state.parts[id] : undefined;
+    return inst ? getPart(inst.defId) : null;
+  }
+
+  private fastener(id: string): FastenerDef | undefined {
+    this.fmap ??= new Map(fastenersFor(this.d.state.build, this.d.state.parts).map((f) => [f.id, f]));
+    return this.fmap.get(id);
+  }
+
+  /** Describe the target under the ray (also drives the slot ghost preview). */
+  hover(ray: THREE.Ray, tool: ToolId): Hover | null {
+    const { state, view, machine } = this.d;
+    const hit = view.pick(ray, machine.panelClosed);
+    view.setHoverFastener(hit?.kind === 'fastener' ? hit.id : null);
+    if (!hit) {
+      view.hideGhost();
+      return null;
+    }
+    const held = this.heldDef();
+    const m = state.build;
+    if (hit.kind !== 'slot') view.hideGhost();
+    switch (hit.kind) {
+      case 'fastener': {
+        const f = this.fastener(hit.id);
+        if (!f) return null;
+        const tight = !!m.tight[f.id];
+        const lines = f.tool === tool ? [`Hold LMB \u2013 ${tight ? 'unscrew' : 'screw in'}`] : [`Needs: ${toolName(f.tool)}`];
+        return { hit, name: f.label + (tight ? '' : ' (missing)'), lines, object: null };
+      }
+      case 'slot': {
+        const s = slotById(m, state.parts, hit.id);
+        if (!s) return null;
+        if (!held || !s.accepts.includes(held.category)) {
+          view.hideGhost();
+          return { hit, name: `${s.label} (empty)`, lines: [], object: null };
+        }
+        const res = checkMount(m, state.parts, s, held);
+        view.showGhost(s, held, res.level);
+        const lines = res.level === 'blocked' ? [`Won't fit: ${res.messages[0]?.text ?? ''}`] : [`LMB \u2013 Install ${held.name}`, ...res.messages.slice(0, 2).map((x) => `\u26A0 ${x.text}`)];
+        return { hit, name: s.label, lines, object: null };
+      }
+      case 'part': {
+        const uid = m.mounts[hit.id];
+        const inst = uid ? state.parts[uid] : undefined;
+        if (!inst) return null;
+        const lines: string[] = [];
+        if (held?.category === 'paste' && hit.id === 'cpu') lines.push('LMB \u2013 Apply thermal paste');
+        else if (!held) {
+          const r = canUnmount(m, state.parts, hit.id);
+          lines.push(r.ok ? 'LMB \u2013 Remove' : r.reason ?? "Can't remove this yet");
+        }
+        return { hit, name: getPart(inst.defId).name, lines, object: view.partObject(hit.id) };
+      }
+      case 'shell': {
+        const c = this.caseDef();
+        const lines = ['LMB drag \u2013 rotate'];
+        if (!held && c) lines.push(canRemoveCase(m).ok ? 'E \u2013 Lift case off the bench' : 'Take all parts out of the case first (E)');
+        return { hit, name: c ? c.name : 'Build spot', lines, object: null };
+      }
+    }
+  }
+
+  /** Left click on a non-fastener target. Returns true when it handled the click. */
+  press(h: Hover): boolean {
+    if (this.busy) return true;
+    if (h.hit.kind === 'slot') {
+      if (!this.heldDef()) return false;
+      void this.install(h.hit.id);
+      return true;
+    }
+    if (h.hit.kind === 'part') {
+      if (this.heldDef()?.category === 'paste' && h.hit.id === 'cpu') void this.applyPaste();
+      else if (!this.d.state.heldId) this.remove(h.hit.id);
+      return true;
+    }
+    return h.hit.kind === 'fastener';
+  }
+
+  /** E on the case: take it off the bench. */
+  secondary(h: Hover): void {
+    if (this.busy || h.hit.kind !== 'shell' || this.d.state.heldId) return;
+    const m = this.d.state.build;
+    if (!this.caseDef()) return;
+    const ok = canRemoveCase(m);
+    if (!ok.ok) return this.fail(ok.reason ?? '');
+    if (panelLocked(m)) return this.fail('Undo the side panel thumbscrews first');
+    const uid = removeCase(m);
+    this.d.machine.setCase(null);
+    if (uid) this.giveToHands(uid);
+    this.d.audio.clack(0.8);
+    this.invalidate();
+  }
+
+  private fail(text: string): void {
+    this.d.audio.error();
+    this.d.toast(text);
+  }
+
+  private giveToHands(uid: string): void {
+    const inst = this.d.state.parts[uid];
+    if (!inst) return;
+    this.d.carry.addItem({ id: uid, kind: inst.defId, x: 0, y: 1.2, z: -3, rotY: 0 }, true);
+  }
+
+  private async run(kind: keyof typeof TITLES): Promise<number> {
+    if (this.instant) return 1;
+    this.busy = true;
+    try {
+      const s = this.d.minigameMode();
+      const quick = s === 'quick' || (s === 'auto' && this.d.state.minigameWins >= 3);
+      const q = quick ? await this.d.mg.quick(TITLES[kind]) : kind === 'cooler' ? await this.d.mg.cooler() : kind === 'paste' ? await this.d.mg.paste() : await this.d.mg.seat(kind);
+      if (!quick && q >= 0.8) this.d.state.minigameWins++;
+      return q;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async install(slotId: string): Promise<void> {
+    const { state, machine, carry } = this.d;
+    const def = this.heldDef();
+    const uid = state.heldId;
+    const slot = slotById(state.build, state.parts, slotId);
+    if (!def || !uid || !slot) return;
+    if (!slot.accepts.includes(def.category)) return this.fail(`${def.name} does not go into the ${slot.label.toLowerCase()}`);
+    const res = checkMount(state.build, state.parts, slot, def);
+    if (res.level === 'blocked') return this.fail(res.messages[0]?.text ?? "It doesn't fit");
+    if (slot.kind === 'case') {
+      installCase(state.build, uid, state.parts);
+      machine.setCase(def as CaseDef);
+    } else {
+      const k = slot.kind === 'cpu' ? 'cpu' : slot.kind === 'dimm' ? 'ram' : slot.kind === 'pcie' ? 'gpu' : slot.kind === 'cooler' && def.category === 'cooler' && def.kind !== 'stock' ? 'cooler' : null;
+      const q = k ? await this.run(k) : 1;
+      if (state.heldId !== uid) return;
+      const r = mountPart(state.build, state.parts, slot.id, uid, q);
+      if (r.level === 'blocked') return this.fail(r.messages[0]?.text ?? "It doesn't fit");
+    }
+    carry.removeItem(uid);
+    this.d.audio.seat();
+    if (res.level === 'issue') this.d.toast(`Installed, but: ${res.messages[0]?.text ?? ''}`);
+    this.invalidate();
+  }
+
+  remove(slotId: string): void {
+    const { state } = this.d;
+    const ok = canUnmount(state.build, state.parts, slotId);
+    if (!ok.ok) return this.fail(ok.reason ?? "Can't remove this yet");
+    const uid = unmountPart(state.build, state.parts, slotId);
+    if (uid) this.giveToHands(uid);
+    this.d.audio.clack(0.4);
+    this.invalidate();
+  }
+
+  private async applyPaste(): Promise<void> {
+    const { state } = this.d;
+    const uid = state.heldId;
+    const inst = uid ? state.parts[uid] : undefined;
+    if (!uid || !inst) return;
+    if (state.build.mounts['cooler']) return this.fail('Take the cooler off first');
+    const q = await this.run('paste');
+    state.build.paste = q;
+    inst.uses = (inst.uses ?? 1) - 1;
+    this.d.audio.clack(0.2);
+    if (inst.uses <= 0) {
+      this.d.toast('The paste tube is empty now');
+      this.d.carry.removeItem(uid);
+    }
+    this.invalidate();
+  }
+
+  /** Called every frame while a fastener is under the cursor (or not). */
+  holdUpdate(dt: number, down: boolean, h: Hover | null, tool: ToolId, cursorPx: { x: number; y: number }): void {
+    const ring = this.d.ring;
+    const f = h?.hit.kind === 'fastener' ? this.fastener(h.hit.id) : undefined;
+    if (!down) {
+      this.hold = null;
+      this.warned = null;
+      this.cool = false;
+    }
+    if (!f || !down || this.cool || this.busy) {
+      if (!f || !down) this.hold = null;
+      ring.hidden = !this.hold;
+      return;
+    }
+    const m = this.d.state.build;
+    const tight = !!m.tight[f.id];
+    const refuse = (msg: string, slip = false): void => {
+      if (this.warned !== f.id) {
+        this.warned = f.id;
+        if (slip) this.d.audio.slip();
+        else this.d.audio.error();
+        this.d.toast(msg);
+      }
+      this.hold = null;
+      ring.hidden = true;
+    };
+    if (f.tool !== tool) return refuse(`That needs the ${toolName(f.tool)} (keys 1-4)`, true);
+    const can = canSetFastener(m, this.d.state.parts, f.id, !tight);
+    if (!can.ok) return refuse(can.reason ?? "That doesn't work right now");
+    if (!tight && this.d.state.screwBin[f.type] <= 0) return refuse('You are out of those screws. More arrive with the marketplace.');
+    if (this.hold?.id !== f.id) this.hold = { id: f.id, t: 0, tick: 0 };
+    const dur = f.type === 'thumb' ? 0.35 : f.type === 'standoff' ? 0.6 : 0.8;
+    this.hold.t += dt / dur;
+    this.hold.tick += dt;
+    if (this.hold.tick > 0.11) {
+      this.hold.tick = 0;
+      this.d.audio.screwTick();
+    }
+    ring.hidden = false;
+    ring.style.left = `${cursorPx.x}px`;
+    ring.style.top = `${cursorPx.y}px`;
+    ring.style.setProperty('--p', `${Math.min(1, this.hold.t) * 360}deg`);
+    if (this.hold.t >= 1) {
+      setFastener(m, f.id, !tight);
+      this.d.state.screwBin[f.type] += tight ? 1 : -1;
+      this.d.audio.clack(0.25);
+      this.hold = null;
+      this.cool = true;
+      ring.hidden = true;
+      this.invalidate();
+    }
+  }
+}

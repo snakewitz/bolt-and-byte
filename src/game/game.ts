@@ -1,19 +1,30 @@
 import * as THREE from 'three';
-import { ITEM_KINDS } from '../data/items';
+import { ALL_ITEM_KINDS } from '../data/items';
+import { PARTS, getPart } from '../data/parts';
 import { TOOLS } from '../data/tools';
 import { dayNumber, formatClock, isShopOpen } from '../sim/core/time';
 import { EventBus } from '../sim/core/events';
 import { Rng } from '../sim/core/rng';
 import { loadFromSlot, newGame, saveToSlot, type SaveGame } from '../sim/core/save';
+import { buildReport, panelLocked, setFastener as simSetFastener } from '../sim/machine/machine';
+import type { ToolId } from '../sim/machine/types';
+import { newPartInstance } from '../sim/parts/instance';
 import { machineAabb, panelAabb } from '../sim/world/bench';
 import type { Aabb } from '../sim/world/placement';
 import { SettingsStore, type Quality, type Settings } from '../settings';
 import { DebugOverlay } from '../ui/debug';
 import { Hotbar } from '../ui/hotbar';
 import { Hud } from '../ui/hud';
+import { CrateOverlay } from '../ui/crate';
+import { Minigames } from '../ui/minigames';
 import { PauseMenu } from '../ui/pause';
 import { Tablet } from '../ui/tablet';
 import { AudioManager } from './audio';
+import { BenchMachine } from './benchMachine';
+import { BuildController, type Hover } from './buildController';
+import { BuildView } from './buildView';
+import { CRATE, buildCrate } from './crateModel';
+import { PartModels } from './models';
 import { CarryController } from './carry';
 import { applyDaylight } from './daynight';
 import { Highlighter } from './highlight';
@@ -23,13 +34,13 @@ import { ItemsView } from './itemsView';
 import { GameLoop } from './loop';
 import { PlayerController } from './player';
 import { buildShop, type Shop } from './shop';
-import { BenchController, BenchMachine } from './workbench';
+import { BenchController } from './workbench';
 
 export interface GameEvents {
   interact: { id: string };
 }
 
-type Overlay = 'none' | 'pause' | 'tablet';
+type Overlay = 'none' | 'pause' | 'tablet' | 'crate';
 
 const QUALITY: Record<Quality, { shadowMap: number; pixelRatioCap: number }> = {
   low: { shadowMap: 1024, pixelRatioCap: 1 },
@@ -40,7 +51,7 @@ const QUALITY: Record<Quality, { shadowMap: number; pixelRatioCap: number }> = {
 /** Minutes of game time per real second (1 real minute = 12 game minutes). */
 const GAME_MIN_PER_SEC = 0.2;
 const CENTER = new THREE.Vector2(0, 0);
-const BENCH_HINT = 'RMB drag: orbit  \u00b7  Wheel: zoom  \u00b7  LMB drag on PC: rotate  \u00b7  F: lay down / stand up  \u00b7  X: side panel  \u00b7  Space: back';
+const BENCH_HINT = 'RMB drag: orbit  \u00b7  Wheel: zoom  \u00b7  LMB drag on PC: rotate  \u00b7  F: lay down  \u00b7  X: side panel  \u00b7  1-4: tools  \u00b7  hold LMB: screw  \u00b7  E: lift case  \u00b7  Space: back';
 
 export class Game {
   ready = false;
@@ -68,6 +79,11 @@ export class Game {
   private loop: GameLoop;
   private carry: CarryController;
   private machine: BenchMachine;
+  private models = new PartModels();
+  private buildView!: BuildView;
+  private build!: BuildController;
+  private crate!: CrateOverlay;
+  private hover: Hover | null = null;
   private bench = new BenchController();
   private autosaveTimer = 0;
   private started = false;
@@ -112,7 +128,7 @@ export class Game {
       this.audio.uiClick();
     });
     this.hotbar.select(this.state.toolIndex, true);
-    this.tablet = new Tablet(root, () => this.state.notes, (t) => (this.state.notes = t), () => this.audio.uiClick());
+    this.tablet = new Tablet(root, () => this.state.notes, (t) => (this.state.notes = t), () => this.audio.uiClick(), () => this.buildLines());
     this.pause = new PauseMenu(root, this.settings, {
       onResume: () => {
         this.audio.init();
@@ -136,15 +152,19 @@ export class Game {
     this.debug = new DebugOverlay(root);
 
     // Items + carrying
-    const items = new ItemsView(ITEM_KINDS);
+    const items = new ItemsView(ALL_ITEM_KINDS, (k) => (PARTS[k] ? this.models.get(PARTS[k]) : null));
     this.machine = new BenchMachine(this.state.bench);
     this.scene.add(this.machine.root);
+    const crateMesh = buildCrate();
+    this.scene.add(crateMesh);
+    this.shop.colliders.push({ minX: CRATE.x - CRATE.w / 2, maxX: CRATE.x + CRATE.w / 2, minZ: CRATE.z - CRATE.d / 2, maxZ: CRATE.z + CRATE.d / 2 });
+    this.shop.blockers.push({ min: { x: CRATE.x - CRATE.w / 2, y: 0, z: CRATE.z - CRATE.d / 2 }, max: { x: CRATE.x + CRATE.w / 2, y: CRATE.h, z: CRATE.z + CRATE.d / 2 } });
     this.carry = new CarryController(
       {
         state: this.state,
         items,
         interaction: this.interaction,
-        kinds: ITEM_KINDS,
+        kinds: ALL_ITEM_KINDS,
         surfaces: this.shop.surfaces,
         staticBlockers: this.shop.blockers,
         extraBlockers: () => this.machineBlockers(),
@@ -154,8 +174,25 @@ export class Game {
       this.scene,
     );
     this.itemsView = items;
-
-    this.registerInteractables();
+    this.buildView = new BuildView(this.models, this.machine);
+    const ring = document.createElement('div');
+    ring.className = 'screw-ring';
+    ring.hidden = true;
+    root.appendChild(ring);
+    const mg = new Minigames(root, (k) => (k === 'bad' ? this.audio.error() : k === 'tick' ? this.audio.screwTick() : this.audio.seat()));
+    this.build = new BuildController({
+      state: this.state,
+      machine: this.machine,
+      view: this.buildView,
+      carry: this.carry,
+      audio: this.audio,
+      mg,
+      toast: (t) => this.hud.toast(t),
+      minigameMode: () => this.settings.get().minigames,
+      ring,
+    });
+    this.crate = new CrateOverlay(root, (id) => this.takePart(id));
+    this.registerInteractables(crateMesh);
 
     this.settings.subscribe((s) => this.applySettings(s));
     this.applySettings(this.settings.get());
@@ -186,12 +223,42 @@ export class Game {
   private itemsView: ItemsView;
 
   private machineBlockers(): Aabb[] {
-    const b = [machineAabb(this.state.bench)];
-    if (this.state.bench.panelOff) b.push(panelAabb());
+    if (!this.machine.caseDef) return [];
+    const b = [machineAabb(this.state.bench, this.machine.dims)];
+    if (this.state.bench.panelOff) b.push(panelAabb(this.machine.dims));
     return b;
   }
 
-  private registerInteractables(): void {
+  private toolId(): ToolId {
+    return (TOOLS[this.hotbar.selected]?.id ?? 'hand') as ToolId;
+  }
+
+  private buildLines(): { level: 'ok' | 'issue' | 'blocked'; text: string }[] {
+    const m = this.state.build;
+    if (!m.caseUid) return [];
+    const r = buildReport(m, this.state.parts);
+    const out: { level: 'ok' | 'issue' | 'blocked'; text: string }[] = [{ level: 'ok', text: `${r.mounted} part(s) installed${r.unsecured ? `, ${r.unsecured} screw(s) missing` : ''}${panelLocked(m) ? ' \u00b7 side panel locked' : ''}` }];
+    out.push(...r.issues);
+    const bin = Object.entries(this.state.screwBin).map(([k, v]) => `${k} ${v}`).join(' \u00b7 ');
+    out.push({ level: 'ok', text: `Screw bin: ${bin}` });
+    return out;
+  }
+
+  /** Take a part from the free crate into the hands. */
+  takePart(defId: string): void {
+    if (this.state.heldId) {
+      this.hud.toast('Your hands are full - put the current item down first');
+      return;
+    }
+    const uid = `p${this.state.nextId++}`;
+    this.state.parts[uid] = newPartInstance(uid, defId);
+    this.carry.addItem({ id: uid, kind: defId, x: CRATE.x, y: 0.7, z: CRATE.z, rotY: 0 }, true);
+    this.audio.clack(0.4);
+    this.hud.toast(`Took ${getPart(defId).name}`);
+    this.setOverlay('none');
+  }
+
+  private registerInteractables(crateMesh: THREE.Object3D): void {
     const toastAction = (text: string) => (): void => this.hud.toast(text);
     const furniture: Record<string, { label: string; run: () => void }> = {
       workbench: { label: 'Work at bench', run: () => this.enterBench() },
@@ -212,12 +279,12 @@ export class Game {
       });
     }
     this.interaction.register({
-      id: 'bench-machine',
-      name: 'PC case (placeholder)',
-      object: this.machine.root,
-      range: 20,
-      modes: ['bench'],
-      actions: [{ key: 'LMB', label: 'Drag to rotate', modes: ['bench'], run: () => undefined, enabled: () => !this.carry.heldState }],
+      id: 'parts-crate',
+      name: 'Parts crate',
+      object: crateMesh,
+      range: 2.8,
+      modes: ['fps'],
+      actions: [{ key: 'E', label: 'Open crate', modes: ['fps'], run: () => this.setOverlay('crate') }],
     });
   }
 
@@ -239,6 +306,7 @@ export class Game {
     this.overlay = o;
     this.pause.show(o === 'pause', this.started);
     this.tablet.show(o === 'tablet');
+    this.crate.show(o === 'crate');
     if (o !== 'none') {
       if (this.input.locked) document.exitPointerLock();
     } else {
@@ -283,7 +351,7 @@ export class Game {
     if (k.wasPressed('F3')) this.debug.toggle();
     if (k.wasPressed('Escape')) {
       if (this.overlay === 'pause' && this.started) this.setOverlay('none');
-      else if (this.overlay === 'tablet') this.setOverlay('none');
+      else if (this.overlay === 'tablet' || this.overlay === 'crate') this.setOverlay('none');
       else if (this.overlay === 'none' && this.mode === 'bench') this.setOverlay('pause');
     }
     if (k.wasPressed('Tab') && this.started) {
@@ -305,7 +373,7 @@ export class Game {
     this.handleGlobalKeys();
     const gameplay = this.overlay === 'none';
     const fpsActive = gameplay && this.mode === 'fps' && !this.bench.busy && inp.locked;
-    const benchActive = gameplay && this.mode === 'bench' && this.bench.active && !this.bench.transitioning;
+    const benchActive = gameplay && this.mode === 'bench' && this.bench.active && !this.bench.transitioning && !this.build.busy;
 
     // Player + camera
     this.player.enabled = fpsActive;
@@ -323,23 +391,39 @@ export class Game {
     }
 
     // Bench controller (writes the camera while active)
-    const hoverMachine = this.interaction.current?.id === 'bench-machine';
+    const hoverMachine = this.hover?.hit.kind === 'shell';
     this.bench.update(dt, inp, this.camera, this.pPos, this.pQuat, benchActive, this.machine, hoverMachine, !!this.carry.heldState);
     this.machine.update(dt);
     this.camera.updateMatrixWorld();
 
     // Targeting
     const canTarget = fpsActive || benchActive;
+    const tool = this.toolId();
+    this.build.sync(tool);
+    let bh: Hover | null = null;
     if (canTarget) {
       this.cursor.set(inp.cursorX, inp.cursorY);
       this.interaction.update(this.camera, this.mode === 'fps' ? CENTER : this.cursor, this.mode);
+      if (this.mode === 'bench') {
+        bh = this.build.hover(this.interaction.ray, tool);
+        if (bh && this.interaction.current && this.interaction.currentDist < bh.hit.dist) {
+          bh = null;
+          this.buildView.hideGhost();
+        }
+      }
     } else {
       this.interaction.current = null;
+      this.buildView.hideGhost();
     }
+    this.hover = bh;
     const cur = this.interaction.current;
-    this.highlighter.set(cur ? cur.object : null);
+    this.highlighter.set(bh ? bh.object : cur ? cur.object : null);
     const actions = canTarget ? this.interaction.availableActions(this.mode) : [];
-    this.hud.setPrompt(cur && canTarget ? cur.name : null, actions.map((a) => `${a.key} \u2013 ${a.label}`));
+    if (bh) this.hud.setPrompt(bh.name, bh.lines);
+    else this.hud.setPrompt(cur && canTarget ? cur.name : null, actions.map((a) => `${a.key} \u2013 ${a.label}`));
+    const w = this.root.clientWidth || window.innerWidth;
+    const hgt = this.root.clientHeight || window.innerHeight;
+    this.build.holdUpdate(dt, benchActive && inp.isDown('Mouse0'), bh, tool, { x: ((inp.cursorX + 1) / 2) * w, y: ((1 - inp.cursorY) / 2) * hgt });
 
     // Actions / keys
     if (canTarget && performance.now() - this.overlayClosedAt > 200) this.handleGameplayKeys();
@@ -386,10 +470,20 @@ export class Game {
     if (k.wasPressed('KeyR')) this.carry.rotate();
     if (k.wasPressed('KeyQ') && this.carry.heldState) this.carry.tryPlace();
     if (k.wasPressed(KEY_CODES.LMB)) {
-      if (this.carry.heldState) this.carry.tryPlace();
+      if (mode === 'bench' && this.hover && this.build.press(this.hover)) {
+        /* handled by the build logic */
+      } else if (this.carry.heldState) this.carry.tryPlace();
       else this.interaction.trigger('LMB', mode);
     }
-    if (k.wasPressed(KEY_CODES.E)) this.interaction.trigger('E', mode);
+    if (k.wasPressed(KEY_CODES.E)) {
+      if (mode === 'bench' && this.hover) this.build.secondary(this.hover);
+      else this.interaction.trigger('E', mode);
+    }
+    if (k.wasPressed('KeyX') && mode === 'bench') {
+      if (!this.machine.caseDef) this.hud.toast('Put a case on the build spot first');
+      else if (this.machine.togglePanel()) this.audio.clack(0.6);
+      else this.hud.toast(this.machine.panelBlocked() ?? '');
+    }
     if (k.wasPressed(KEY_CODES.RMB)) this.interaction.trigger('RMB', mode);
     if (k.wasPressed('Space')) {
       if (mode === 'fps') this.enterBench();
@@ -454,7 +548,7 @@ export class Game {
       this.state.gameMinutes = minutes;
     },
     overlay: (o: Overlay): void => this.setOverlay(o),
-    togglePanel: (): void => this.machine.togglePanel(),
+    togglePanel: (): boolean => this.machine.togglePanel(),
     toggleLaid: (): void => this.machine.toggleLaid(),
     items: (): SaveGame['items'] => this.state.items,
     pickUp: (id: string): void => this.carry.pickUp(id),
@@ -468,6 +562,27 @@ export class Game {
     benchBusy: (): boolean => this.bench.busy,
     held: (): string | null => this.state.heldId,
     place: (): boolean => this.carry.tryPlace(),
+    takePart: (id: string): void => this.takePart(id),
+    installHeld: (slot: string): Promise<void> => this.build.install(slot),
+    removeFrom: (slot: string): void => this.build.remove(slot),
+    setFastener: (id: string, on: boolean): void => {
+      simSetFastener(this.state.build, id, on);
+      this.build.invalidate();
+    },
+    useTool: (id: string): void => this.hotbar.select(TOOLS.findIndex((t) => t.id === id)),
+    instant: (v: boolean): void => {
+      this.build.instant = v;
+    },
+    machineState: (): SaveGame['build'] => this.state.build,
+    crateOverlay: (): void => this.setOverlay('crate'),
+    benchView: (dist: number, pitch: number, yaw: number): void => {
+      this.bench.dist = dist;
+      this.bench.pitch = pitch;
+      this.bench.yaw = yaw;
+    },
+    discardHeld: (): void => {
+      if (this.state.heldId) this.carry.removeItem(this.state.heldId);
+    },
   };
 }
 

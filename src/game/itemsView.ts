@@ -15,7 +15,7 @@ export class ItemsView {
   private tweens = new Map<string, Tween>();
   private textures = new Map<string, THREE.CanvasTexture>();
 
-  constructor(private kinds: Record<string, ItemKindDef>) {}
+  constructor(private kinds: Record<string, ItemKindDef>, private modelFor: (kindId: string) => THREE.Object3D | null = () => null) {}
 
   private labelTexture(kind: ItemKindDef): THREE.CanvasTexture {
     const cached = this.textures.get(kind.id);
@@ -46,12 +46,16 @@ export class ItemsView {
     const kind = this.kinds[state.kind];
     if (!kind) throw new Error(`Unknown item kind ${state.kind}`);
     const g = new THREE.Group();
-    const mesh = new THREE.Mesh(
+    const model = this.modelFor(state.kind);
+    const mesh = model ?? new THREE.Mesh(
       new THREE.BoxGeometry(...kind.size),
       new THREE.MeshStandardMaterial({ map: this.labelTexture(kind), roughness: kind.id === 'pc-tower' ? 0.4 : 0.85, metalness: kind.id === 'pc-tower' ? 0.3 : 0 }),
     );
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    if (!model) {
+      const bm = mesh as THREE.Mesh;
+      bm.castShadow = true;
+      bm.receiveShadow = true;
+    }
     g.add(mesh);
     g.position.set(state.x, state.y, state.z);
     g.rotation.y = state.rotY;
@@ -59,6 +63,13 @@ export class ItemsView {
     this.root.add(g);
     this.meshes.set(state.id, g);
     return g;
+  }
+
+  remove(id: string): void {
+    const m = this.meshes.get(id);
+    if (m) this.root.remove(m);
+    this.meshes.delete(id);
+    this.tweens.delete(id);
   }
 
   get(id: string): THREE.Group | undefined {

@@ -143,4 +143,23 @@ export class AudioManager {
   error(): void {
     this.tone(180, 0.15, 0.2, 'sawtooth');
   }
+
+  /** Screwdriver ratchet tick while turning a screw. */
+  screwTick(): void {
+    this.burst({ dur: 0.03, filter: 'bandpass', freq: 3200, q: 4, gain: 0.22 });
+    this.tone(2400, 0.02, 0.06, 'square');
+  }
+
+  /** Bit slips out of a screw head (wrong tool). */
+  slip(): void {
+    this.burst({ dur: 0.12, filter: 'highpass', freq: 3500, gain: 0.3 });
+    this.tone(900, 0.1, 0.12, 'sawtooth', 0, 300);
+  }
+
+  /** A part clicks into its slot. */
+  seat(): void {
+    this.burst({ dur: 0.04, filter: 'highpass', freq: 2500, gain: 0.45 });
+    this.tone(520, 0.08, 0.3, 'triangle', 0, 240);
+    this.tone(780, 0.05, 0.15, 'square', 0.05);
+  }
 }

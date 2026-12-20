@@ -74,6 +74,26 @@ export class CarryController {
     });
   }
 
+  /** Create an item in the world (optionally straight into the hands). */
+  addItem(it: ItemState, hold = false): void {
+    this.d.state.items.push(it);
+    this.d.items.add(it);
+    if (hold) {
+      this.d.state.heldId = it.id;
+      this.rotSteps = 0;
+    } else this.registerTarget(it);
+  }
+
+  /** Delete an item from the world (e.g. a part that was just installed). */
+  removeItem(id: string): void {
+    this.d.interaction.unregister(`item:${id}`);
+    this.d.items.remove(id);
+    this.d.state.items = this.d.state.items.filter((i) => i.id !== id);
+    if (this.d.state.heldId === id) this.d.state.heldId = null;
+    this.ghost.visible = false;
+    this.placement = null;
+  }
+
   pickUp(id: string): void {
     if (!canPickUp(this.d.state.heldId)) return;
     const it = this.d.state.items.find((i) => i.id === id);

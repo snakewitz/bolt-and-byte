@@ -38,6 +38,8 @@ export class InteractionSystem {
   private dirty = true;
   private raycaster = new THREE.Raycaster();
   current: Interactable | null = null;
+  /** Distance of the current target from the camera (meters). */
+  currentDist = Infinity;
 
   setOccluders(objs: THREE.Object3D[]): void {
     this.occluders = objs;
@@ -79,11 +81,15 @@ export class InteractionSystem {
     this.ray.copy(this.raycaster.ray);
     this.raycaster.far = 14;
     this.current = null;
+    this.currentDist = Infinity;
     const hit = this.raycaster.intersectObjects(this.pool, false)[0];
     if (!hit) return;
     const id = hit.object.userData['interactableId'] as string | undefined;
     const e = id ? this.entries.get(id) : undefined;
-    if (e && e.item.modes.includes(mode) && (mode === 'bench' || hit.distance <= e.item.range)) this.current = e.item;
+    if (e && e.item.modes.includes(mode) && (mode === 'bench' || hit.distance <= e.item.range)) {
+      this.current = e.item;
+      this.currentDist = hit.distance;
+    }
   }
 
   /** Actions of the current target that are usable in this mode. */

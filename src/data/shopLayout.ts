@@ -21,8 +21,6 @@ export function initialItems(): ItemState[] {
     at('i-m1', 'parts-box-m', SHELF.x, l0, s1),
     at('i-m2', 'parts-box-m', SHELF.x, l2, s1 + 0.1),
     at('i-tools', 'tool-case', -2.2, SURFACE_Y.counter, 0.8),
-    at('i-pc1', 'pc-tower', -1.1, SURFACE_Y.counter, 0.8),
-    at('i-pc2', 'pc-tower', -3.2, SURFACE_Y.test, -3.0),
     at('i-del', 'delivery-box', 0.9, 0, 2.8),
   ];
 }

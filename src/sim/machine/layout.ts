@@ -86,7 +86,7 @@ export function slotsFor(m: MachineState, parts: Parts): SlotDef[] {
     const at = (p: Pt, off: number): Vec3t => boardToCase(c, ff, p, off);
     slots.push({ id: 'cpu', kind: 'cpu', parent: 'mobo', accepts: ['cpu'], label: `CPU socket (${mb.socket})`, pos: at(BL.cpu, 0.004), size: [0.012, 0.05, 0.05], orient: 'board' });
     BL.dimms.slice(0, mb.dimmSlots).forEach((p, i) => slots.push({ id: `dimm-${i}`, kind: 'dimm', parent: 'mobo', accepts: ['ram'], label: `DIMM slot ${i + 1}`, pos: at(p, 0.02), size: [0.04, BL.dimmLen / 1000, 0.009], orient: 'ram' }));
-    slots.push({ id: 'pcie-0', kind: 'pcie', parent: 'mobo', accepts: ['gpu'], label: 'PCIe x16 slot', pos: at({ u: BL.pcie.u + 40, v: BL.pcie.v }, 0.05), size: [0.1, 0.045, 0.3], orient: 'gpu' });
+    slots.push({ id: 'pcie-0', kind: 'pcie', parent: 'mobo', accepts: ['gpu'], label: 'PCIe x16 slot', pos: at({ u: BL.pcie.u + 44, v: BL.pcie.v }, 0.05), size: [0.1, 0.045, 0.3], orient: 'gpu' });
     BL.m2.slice(0, mb.m2Slots).forEach((p, i) => slots.push({ id: `m2-${i}`, kind: 'm2', parent: 'mobo', accepts: ['storage'], label: `M.2 slot ${i + 1}`, pos: at(p, 0.003), size: [0.008, 0.024, 0.082], orient: 'board' }));
     if (m.mounts['cpu']) slots.push({ id: 'cooler', kind: 'cooler', parent: 'cpu', accepts: ['cooler'], label: 'CPU cooler', pos: at(BL.cpu, 0.04), size: [0.12, 0.1, 0.1], orient: 'board' });
   }
