@@ -131,7 +131,7 @@ export class RigController {
     const r = this.on ? this.res : this.standby;
     const alive = this.on && !!this.res && !this.res.shutdown;
     this.d.view.spin = alive && !!this.res && (this.res.caseFans || this.res.cpuFan);
-    this.d.audio.setFan(this.d.view.spin);
+    this.d.audio.setFan(this.d.view.spin, this.stress ? 1 : 0, this.stress && alive && !!this.d.state.build.mounts['pcie-0']);
     this.d.view.setPower(r, this.on);
     this.d.panel.show(benchVisible);
     if (benchVisible) this.d.panel.render({ rig: this.d.state.rig, biosLines: this.biosLines(), res: this.res, on: this.on && !(this.res?.shutdown && this.t > 1.2), t: this.t, hints: this.d.hints(), stressRunning: this.stressRunning });

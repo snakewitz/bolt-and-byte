@@ -9,7 +9,12 @@ export class AudioManager {
   private noise!: AudioBuffer;
   private ambienceStarted = false;
   private fanGain: GainNode | null = null;
-  private vols = { master: 0.8, sfx: 0.9, amb: 0.5 };
+  private vols = { master: 0.8, sfx: 0.9, amb: 0.5, music: 0.3 };
+  private music!: GainNode;
+  private musicTimer = 0;
+  private musicStep = 0;
+  private fanFilter: BiquadFilterNode | null = null;
+  private whineGain: GainNode | null = null;
 
   /** Must be called from a user gesture (click / key). Safe to call repeatedly. */
   init(): void {
@@ -19,6 +24,8 @@ export class AudioManager {
       this.master = this.ctx.createGain();
       this.sfx = this.ctx.createGain();
       this.amb = this.ctx.createGain();
+      this.music = this.ctx.createGain();
+      this.music.connect(this.master);
       this.sfx.connect(this.master);
       this.amb.connect(this.master);
       this.master.connect(this.ctx.destination);
@@ -30,10 +37,11 @@ export class AudioManager {
     }
     void this.ctx.resume();
     this.startAmbience();
+    this.startMusic();
   }
 
   setSettings(s: Settings): void {
-    this.vols = { master: s.volumeMaster, sfx: s.volumeSfx, amb: s.volumeAmbience };
+    this.vols = { master: s.volumeMaster, sfx: s.volumeSfx, amb: s.volumeAmbience, music: s.volumeMusic ?? 0.3 };
     this.applyVolumes();
   }
 
@@ -42,6 +50,52 @@ export class AudioManager {
     this.master.gain.value = this.vols.master;
     this.sfx.gain.value = this.vols.sfx;
     this.amb.gain.value = this.vols.amb;
+    this.music.gain.value = this.vols.music * 0.5;
+  }
+
+  /** Slow generated background music: soft pad chords with a few plucked notes (no files needed). */
+  private startMusic(): void {
+    if (!this.ctx || this.musicTimer) return;
+    const chords = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
+    const hz = (n: number): number => 440 * 2 ** ((n - 69) / 12);
+    const bar = (): void => {
+      const c = this.ctx;
+      if (!c || c.state !== 'running') return;
+      const chord = chords[this.musicStep++ % chords.length]!;
+      const t = c.currentTime + 0.05;
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 900;
+      lp.connect(this.music);
+      for (const n of chord) {
+        const o = c.createOscillator();
+        const g = c.createGain();
+        o.type = 'triangle';
+        o.frequency.value = hz(n);
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.12, t + 2);
+        g.gain.linearRampToValueAtTime(0, t + 7.5);
+        o.connect(g).connect(lp);
+        o.start(t);
+        o.stop(t + 8);
+      }
+      for (let i = 0; i < 3; i++) {
+        if (Math.random() < 0.55) continue;
+        const o = c.createOscillator();
+        const g = c.createGain();
+        o.type = 'sine';
+        o.frequency.value = hz(chord[i % 3]! + 12);
+        const w = t + 1 + i * 1.8;
+        g.gain.setValueAtTime(0, w);
+        g.gain.linearRampToValueAtTime(0.1, w + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, w + 1.6);
+        o.connect(g).connect(lp);
+        o.start(w);
+        o.stop(w + 1.8);
+      }
+    };
+    bar();
+    this.musicTimer = window.setInterval(bar, 7000);
   }
 
   private startAmbience(): void {
@@ -175,7 +229,7 @@ export class AudioManager {
   }
 
   /** Case/CPU fan hum while the PC runs. */
-  setFan(on: boolean): void {
+  setFan(on: boolean, load = 0, whine = false): void {
     if (!this.ctx) return;
     if (!this.fanGain) {
       const src = this.ctx.createBufferSource();
@@ -185,12 +239,25 @@ export class AudioManager {
       f.type = 'bandpass';
       f.frequency.value = 420;
       f.Q.value = 0.7;
+      this.fanFilter = f;
       this.fanGain = this.ctx.createGain();
       this.fanGain.gain.value = 0;
       src.connect(f).connect(this.fanGain).connect(this.sfx);
       src.start();
     }
-    this.fanGain.gain.setTargetAtTime(on ? 0.14 : 0, this.ctx.currentTime, 0.25);
+    // fans spin faster (higher, louder) under load
+    this.fanGain.gain.setTargetAtTime(on ? 0.11 + 0.1 * load : 0, this.ctx.currentTime, 0.25);
+    this.fanFilter?.frequency.setTargetAtTime(380 + 320 * load, this.ctx.currentTime, 0.4);
+    if (!this.whineGain) {
+      const o = this.ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = 5600;
+      this.whineGain = this.ctx.createGain();
+      this.whineGain.gain.value = 0;
+      o.connect(this.whineGain).connect(this.sfx);
+      o.start();
+    }
+    this.whineGain.gain.setTargetAtTime(on && whine ? 0.012 : 0, this.ctx.currentTime, 0.3);
   }
 
   /** PSU rocker / power button click. */

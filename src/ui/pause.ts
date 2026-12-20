@@ -132,9 +132,11 @@ export class PauseMenu {
     slider('Master', 'volumeMaster', 0, 1, 0.05, pct);
     slider('Effects', 'volumeSfx', 0, 1, 0.05, pct);
     slider('Ambience', 'volumeAmbience', 0, 1, 0.05, pct);
+    slider('Music', 'volumeMusic', 0, 1, 0.05, pct);
     h('Gameplay');
     select('Hints', 'hints', [['off', 'Off'], ['subtle', 'Subtle'], ['strong', 'Strong']]);
     check('Assist overlays (slot hints)', 'assistOverlays');
+    check('Tutorial objectives', 'tutorial');
     select('Minigames', 'minigames', [['auto', 'Auto (quick after 3 wins)'], ['full', 'Always full'], ['quick', 'Always quick']]);
   }
 }

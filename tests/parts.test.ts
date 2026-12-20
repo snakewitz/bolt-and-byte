@@ -5,15 +5,16 @@ describe('part catalog', () => {
   it('has unique ids and the agreed MVP model counts', () => {
     expect(new Set(PART_CATALOG.map((p) => p.id)).size).toBe(PART_CATALOG.length);
     const count = (c: string) => PART_CATALOG.filter((p) => p.category === c).length;
-    expect(count('case')).toBe(4);
-    expect(count('psu')).toBe(4);
-    expect(count('motherboard')).toBe(6);
-    expect(count('cpu')).toBe(6);
-    expect(count('cooler')).toBe(4);
-    expect(count('ram')).toBe(6);
-    expect(count('gpu')).toBe(5);
-    expect(count('storage')).toBe(5);
-    expect(count('fan')).toBe(2);
+    expect(count('case')).toBeGreaterThanOrEqual(4);
+    expect(count('psu')).toBeGreaterThanOrEqual(4);
+    expect(count('motherboard')).toBeGreaterThanOrEqual(6);
+    expect(count('cpu')).toBeGreaterThanOrEqual(6);
+    expect(count('cooler')).toBeGreaterThanOrEqual(4);
+    expect(count('ram')).toBeGreaterThanOrEqual(6);
+    expect(count('gpu')).toBeGreaterThanOrEqual(5);
+    expect(count('storage')).toBeGreaterThanOrEqual(5);
+    expect(count('fan')).toBeGreaterThanOrEqual(2);
+    expect(PART_CATALOG.length).toBeGreaterThanOrEqual(100);
   });
 
   it('every part has sane required fields', () => {
@@ -34,7 +35,7 @@ describe('part catalog', () => {
     for (const p of PART_CATALOG) {
       if (p.category === 'psu') expect(p.watts).toBeGreaterThanOrEqual(300);
       if (p.category === 'gpu') {
-        expect(p.lengthMm).toBeGreaterThan(150);
+        expect(p.lengthMm).toBeGreaterThan(140);
         expect(p.lengthMm).toBeLessThan(400);
         expect(p.vramGb).toBeGreaterThanOrEqual(2);
       }
@@ -46,5 +47,17 @@ describe('part catalog', () => {
       if (p.category === 'case') expect(p.fanMounts.length).toBeGreaterThan(0);
     }
     expect(PARTS['cpu-amd-ryzen-5-5600']).toBeDefined();
+  });
+
+  it('the catalog is internally consistent (every part can be used in some build)', () => {
+    const all = PART_CATALOG;
+    const of = <T>(c: string): T[] => all.filter((p) => p.category === c) as unknown as T[];
+    const boards = of<{ socket: string; ramType: string }>('motherboard');
+    for (const c of of<{ id: string; socket: string }>('cpu')) expect(boards.some((b) => b.socket === c.socket), c.id).toBe(true);
+    for (const r of of<{ id: string; type: string }>('ram')) expect(boards.some((b) => b.ramType === r.type), r.id).toBe(true);
+    const maxPcie8 = Math.max(...of<{ connectors: { pcie8: number } }>('psu').map((p) => p.connectors.pcie8));
+    for (const g of of<{ id: string; power: string[] }>('gpu')) expect(g.power.filter((x) => x === '8pin').length, g.id).toBeLessThanOrEqual(maxPcie8);
+    const gpuMax = Math.max(...of<{ maxGpuMm: number }>('case').map((c) => c.maxGpuMm));
+    for (const g of of<{ id: string; lengthMm: number }>('gpu')) expect(g.lengthMm, g.id).toBeLessThanOrEqual(gpuMax);
   });
 });

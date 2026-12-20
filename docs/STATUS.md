@@ -1,6 +1,6 @@
 # Status
 
-**Current phase:** P9 complete (compact slice). Next: P10 - see `docs/prompts/2_PHASE_PROMPTS.md`.
+**Current phase:** P10 complete (compact slice). Next: P11 - see `docs/prompts/2_PHASE_PROMPTS.md`.
 
 ## Done (P0 + P1)
 - P0: Vite + TS strict + Three.js + Vitest, GitHub Pages auto-deploy (Pages source must be "GitHub Actions"), seeded Rng, EventBus, settings store, F3 debug overlay.
@@ -64,8 +64,15 @@
 - Save v7 (orders, regulars).
 - Not built: walk-in buyers, extra job types (upgrade builds, data recovery, networking), refurbishing minigames, PartPort listing of your own items.
 
+## Done (P10, compact)
+- Catalog grew from 38 to **115 parts** (8 more cases incl. ITX cubes, 7 PSUs, 8 boards incl. AM5/Z790/B760 and an ITX, 14 CPUs, 11 GPUs from GT 1030 to RTX 4080 / RX 7900 XTX, 8 RAM kits up to 32 GB DDR5, 9 drives, 8 coolers incl. 360 AIO, 4 fans, 2 pastes). Consistency test: every CPU/RAM has a matching board, every GPU can be powered, every GPU fits some case. Procedural models exist for all of them (checked in the smoke test).
+- Audio: generated background music (new Music slider), fan hum gets higher/louder under load, GPU coil whine during stress tests.
+- Onboarding: HUD objective box for the first two jobs, derived from the job state (`sim/progress/tutorial.ts`, switch off in the pause menu: "Tutorial objectives").
+- Performance check: full build on the bench = ~395 draw calls, ~18k triangles (smoke test asserts < 900 calls). Quality presets (shadow size, pixel ratio, render scale) exist since P0.
+- Not built: new part categories (Wi-Fi/sound/capture cards, optical drives, ARGB strips, DDR3 retro parts), extra case/GPU shell variety beyond the existing procedural styles, contact shadows. An actual 60 fps measurement on the user's PC is still pending (use F3 for the FPS counter).
+
 ## RESUME HERE (for the next session)
-- Next step: **P10** (content, polish, performance) from `docs/prompts/2_PHASE_PROMPTS.md`. Say "P10 starten" and paste playtest feedback. Nothing else is required from the user.
+- Next step: **P11** (Windows packaging, second device type proof of concept, docs/EXTENDING.md, docs/PUBLISHING.md) from `docs/prompts/2_PHASE_PROMPTS.md`. Say "P11 starten" and paste playtest feedback. Nothing else is required from the user.
 - State of the repo: everything is committed and pushed to `main`; checks (typecheck, 120 tests, build, smoke) pass. Live page updates automatically after each push.
 - Playtest checklist (P4-P6): 1) Walk in, wait for a customer (or Tab > Job > skip time), press E on them, accept. 2) Bench: find the fault (power panel, loupe, PSU tester, BIOS/OS screens), fix it, send a quote in Tab > Job, "Repair done", wait/skip, E on the returning customer to get paid. 3) Tie cables with E on a plugged cable (tidiness in Build tab). 4) Replace a drive: install the OS from the "Bolt OS installer" stick, then drivers. 5) Benchmark before/after enabling XMP in the BIOS.
 - Not done yet (candidates for later): BIOS flash minigame / brick risk, USB-device enumeration beyond keyboard/mouse, cable-tie 3D visuals, in-OS file system, hint charges. The crate is still free; marketplace comes in P9.

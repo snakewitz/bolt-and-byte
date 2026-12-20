@@ -74,3 +74,27 @@ describe('perks and shop', () => {
     expect(back).toEqual({ ...s, version: 7 });
   });
 });
+
+describe('tutorial objectives', () => {
+  it('follows the job state and disappears after two finished jobs', async () => {
+    const { objective } = await import('../src/sim/progress/tutorial');
+    const { generateJob } = await import('../src/sim/jobs/jobs');
+    const { Rng } = await import('../src/sim/core/rng');
+    const s = newGame(1);
+    expect(objective(s, true)).toContain('customer will walk in');
+    expect(objective(s, false)).toContain('closed');
+    let n = 0;
+    s.job = generateJob(new Rng(1), 1, () => `t${n++}`, 0, 1).job;
+    expect(objective(s, true)).toContain('waiting at the counter');
+    s.job.state = 'diagnosing';
+    expect(objective(s, true)).toContain('empty');
+    s.build.caseUid = 'x';
+    expect(objective(s, true)).toContain('workbench');
+    s.job.state = 'repairing';
+    expect(objective(s, true)).toContain('Fix it');
+    s.job.state = 'waiting-pickup';
+    expect(objective(s, true)).toContain('comes back');
+    s.jobsDone = 2;
+    expect(objective(s, true)).toBeNull();
+  });
+});

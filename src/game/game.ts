@@ -26,6 +26,7 @@ import { PowerPanel } from '../ui/powerPanel';
 import { MonitorApp } from '../ui/monitorApp';
 import { RETURN_WINDOW_MIN, SELLERS, dayOf, dueOrders, placeOrder, returnOrder, searchMarket, sellPart, sellValue, unpack } from '../sim/market/market';
 import { CATEGORY_LABELS } from '../data/parts';
+import { objective } from '../sim/progress/tutorial';
 import { buyItem, buyPerk, dailyUpkeep, effects, perkPoints, price } from '../sim/progress/progress';
 import { PERKS, SHOP_ITEMS, BRANCH_LABEL } from '../data/perks';
 import { level as levelOf } from '../sim/jobs/jobs';
@@ -638,6 +639,7 @@ export class Game {
       this.hud.toast(open ? 'The shop is now OPEN' : 'The shop is now CLOSED');
       if (open) this.audio.bell();
     }
+    this.hud.setObjective(this.settings.get().tutorial && this.started && this.overlay === 'none' ? objective(this.state, open) : null);
     this.hud.setStatus(this.state.money, formatClock(this.state.gameMinutes), dayNumber(this.state.gameMinutes), open);
     this.hud.setCrosshair(this.mode === 'fps' && gameplay && !this.bench.busy);
 
@@ -812,6 +814,8 @@ export class Game {
       for (const f of job.faults) repairFault(f, this.state.build, this.state.parts, () => `p${this.state.nextId++}`);
       this.build.invalidate();
     },
+    renderInfo: (): { calls: number; triangles: number; geometries: number; textures: number } => ({ calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles, geometries: this.renderer.info.memory.geometries, textures: this.renderer.info.memory.textures }),
+    buildAllModels: (): number => Object.values(PARTS).filter((p) => !!this.models.get(p)).length,
     openShop: (): void => this.openShop(),
     openBox: (): void => this.openBox(),
     setEsd: (on: boolean): void => {

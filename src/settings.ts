@@ -11,9 +11,11 @@ export interface Settings {
   volumeMaster: number; // 0..1
   volumeSfx: number;
   volumeAmbience: number;
+  volumeMusic: number;
   hints: 'off' | 'subtle' | 'strong';
   assistOverlays: boolean;
   minigames: 'full' | 'quick' | 'auto';
+  tutorial: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -25,9 +27,11 @@ export const DEFAULT_SETTINGS: Settings = {
   volumeMaster: 0.8,
   volumeSfx: 0.9,
   volumeAmbience: 0.5,
+  volumeMusic: 0.3,
   hints: 'off',
   assistOverlays: true,
   minigames: 'auto',
+  tutorial: true,
 };
 
 const KEY = 'bolt-and-byte:settings';

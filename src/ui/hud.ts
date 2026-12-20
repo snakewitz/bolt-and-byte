@@ -6,6 +6,8 @@ export class Hud {
   private status: HTMLDivElement;
   private carry: HTMLDivElement;
   private modeHint: HTMLDivElement;
+  private objectiveEl: HTMLDivElement;
+  private lastObjective: string | null = null;
   private lastPrompt = '';
   private lastStatus = '';
 
@@ -17,7 +19,8 @@ export class Hud {
        <div class="toasts"></div>
        <div class="status"></div>
        <div class="carry-hint" hidden></div>
-       <div class="mode-hint" hidden></div>`,
+       <div class="mode-hint" hidden></div>
+       <div class="objective" hidden></div>`,
     );
     this.crosshair = root.querySelector('.crosshair')!;
     this.prompt = root.querySelector('.prompt')!;
@@ -25,6 +28,14 @@ export class Hud {
     this.status = root.querySelector('.status')!;
     this.carry = root.querySelector('.carry-hint')!;
     this.modeHint = root.querySelector('.mode-hint')!;
+    this.objectiveEl = root.querySelector('.objective')!;
+  }
+
+  setObjective(text: string | null): void {
+    if (text === this.lastObjective) return;
+    this.lastObjective = text;
+    this.objectiveEl.hidden = !text;
+    this.objectiveEl.textContent = text ?? '';
   }
 
   setCrosshair(visible: boolean): void {
