@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { ALL_ITEM_KINDS } from '../data/items';
 import { boardToCase, caseOf, slotsFor } from '../sim/machine/layout';
+import { buildCaseDetail, disposeDetail } from './models/caseDetail';
+import { plugModel, socketModel, type PlugType, type SocketType } from './models/ports';
 import type { SaveGame } from '../sim/core/save';
-import { CABLE_LABEL, CABLE_LENGTH, connect, getPort, strandedWires, wireAt, withinReach, type CableKind, type StickKind } from '../sim/rig/wiring';
+import { CABLE_LABEL, CABLE_LENGTH, connect, getPort, strandedWires, wireAt, withinReach, type CableKind, type PortDef, type StickKind } from '../sim/rig/wiring';
 import type { AudioManager } from './audio';
 import type { BenchMachine } from './benchMachine';
 import type { CarryController } from './carry';
@@ -12,14 +14,17 @@ import { drawFrame, monitorFrame } from './monitorScreen';
 import type { RigController } from './rigController';
 
 const MODES: Mode[] = ['fps', 'bench'];
-const CABLE_COLOR: Record<CableKind, number> = { power: 0x1b1b1f, hdmi: 0x32353e, dp: 0x35527d, lan: 0xc9a43a, usb: 0x8a8d95 };
-const PORT_COLOR: Record<CableKind, number> = { power: 0x111111, hdmi: 0x1d1f24, dp: 0x1d2a44, lan: 0x7a6420, usb: 0x2a5fb0 };
+const CABLE_COLOR: Record<CableKind, number> = { power: 0x1b1b1f, hdmi: 0x32353e, dp: 0x35527d, lan: 0x2f6fb5 };
+const CABLE_RADIUS: Record<CableKind, number> = { power: 0.0058, hdmi: 0.0038, dp: 0.0038, lan: 0.0032 };
+const SOCKET_OF: Record<string, SocketType> = { outlet: 'schuko', 'pc-ac': 'c14', 'pc-hdmi': 'hdmi', 'mon-hdmi': 'hdmi', 'pc-dp': 'dp', 'mon-dp': 'dp', 'pc-lan': 'rj45', 'wall-lan': 'rj45' };
+const PLUG_OF: Record<string, PlugType> = { outlet: 'mains', 'pc-ac': 'c13', 'pc-hdmi': 'hdmi', 'mon-hdmi': 'hdmi', 'pc-dp': 'dp', 'mon-dp': 'dp', 'pc-lan': 'rj45', 'wall-lan': 'rj45' };
+const plugAndSocketGap = 0.002;
 const STICKS: { kind: StickKind; label: string }[] = [
   { kind: 'os', label: 'Bolt OS installer' },
   { kind: 'drivers', label: 'Driver pack' },
   { kind: 'memtest', label: 'Memory test' },
 ];
-const CABLE_KINDS: CableKind[] = ['power', 'hdmi', 'dp', 'lan', 'usb'];
+const CABLE_KINDS: CableKind[] = ['power', 'hdmi', 'dp', 'lan'];
 const BENCH_Y = 0.93;
 
 export interface RigWorldDeps {
@@ -68,7 +73,14 @@ export class RigWorld {
   private pcCase: string | null = null;
   private wireMeshes = new Map<string, { mesh: THREE.Mesh; key: string }>();
   private pending: string | null = null;
-  private pendingLine: THREE.Line;
+  private pendingTube: THREE.Mesh;
+  private plugs = new Map<string, THREE.Group>();
+  private rocker: THREE.Mesh | null = null;
+  private q = new THREE.Quaternion();
+  private na = new THREE.Vector3();
+  private nb = new THREE.Vector3();
+  private ea = new THREE.Vector3();
+  private eb = new THREE.Vector3();
   private screenCtx: CanvasRenderingContext2D;
   private screenTex: THREE.CanvasTexture;
   private screenKey = '';
@@ -84,10 +96,10 @@ export class RigWorld {
   constructor(private d: RigWorldDeps) {
     this.root.add(this.pcGroup);
     d.machine.tilt.add(this.pcGroup);
-    this.pendingLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffb347 }));
-    this.pendingLine.frustumCulled = false;
-    this.pendingLine.visible = false;
-    this.root.add(this.pendingLine);
+    this.pendingTube = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: 0x1b1b1f, roughness: 0.7 }));
+    this.pendingTube.frustumCulled = false;
+    this.pendingTube.visible = false;
+    this.root.add(this.pendingTube);
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 288;
@@ -100,6 +112,7 @@ export class RigWorld {
     this.buildStrip();
     this.buildCabinet();
     this.buildDrawer();
+    this.buildDecor();
     d.machine.tilt.userData['rigWorld'] = true;
   }
 
@@ -149,13 +162,12 @@ export class RigWorld {
   // ---------- ports and cables ----------
   private addPort(id: string, parent: THREE.Object3D, x: number, y: number, z: number, axis: 'z' | '-z' | 'x', sizeHint = 0.045): void {
     const def = getPort(id)!;
-    const sign = axis === '-z' ? -1 : 1;
     const g = new THREE.Group();
     g.position.set(x, y, z);
     if (axis === 'x') g.rotation.y = Math.PI / 2;
-    this.block(g, 0.022, 0.012, 0.01, 0, 0, 0, PORT_COLOR[def.kind], 0.5, 0.3).position.z = 0.003 * sign;
-    this.block(g, 0.03, 0.02, 0.004, 0, 0, 0, 0x6c7078, 0.4, 0.6).position.z = 0;
-    g.add(this.proxy(g, sizeHint, sizeHint * 0.8, 0.03, 0, 0, 0.012 * sign));
+    else if (axis === '-z') g.rotation.y = Math.PI;
+    g.add(socketModel(SOCKET_OF[def.role]!));
+    g.add(this.proxy(g, sizeHint, sizeHint * 0.8, 0.03, 0, 0, 0.012));
     parent.add(g);
     this.ports.set(id, { id, obj: g });
     this.d.interaction.register({
@@ -273,7 +285,7 @@ export class RigWorld {
     g.add(this.led);
     // connection block on the right side of the stand (visible from the bench camera)
     this.block(g, 0.05, 0.045, 0.17, 0.125, 0.0225, 0, 0x1b1d22, 0.5, 0.3);
-    const zs: [string, number, string][] = [['mon-ac', -0.055, 'AC'], ['mon-hdmi', 0, 'HDMI'], ['mon-dp', 0.055, 'DP']];
+    const zs: [string, number, string][] = [['mon-hdmi', 0.0, 'HDMI'], ['mon-dp', 0.052, 'DP']];
     for (const [id, z, text] of zs) {
       this.addPort(id, g, 0.15, 0.0225, z, 'x', 0.05);
       const l = label(text, 0.045, 0.014);
@@ -281,11 +293,22 @@ export class RigWorld {
       l.position.set(0.125, 0.0455, z);
       g.add(l);
     }
+    // USB hub (keyboard and mouse are permanently attached) – decorative sockets
+    for (const z of [-0.07, -0.05]) {
+      const s = socketModel('usb');
+      s.position.set(0.15, 0.0225, z);
+      s.rotation.y = Math.PI / 2;
+      g.add(s);
+    }
+    const ul = label('USB', 0.03, 0.014);
+    ul.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+    ul.position.set(0.125, 0.0455, -0.06);
+    g.add(ul);
   }
 
   private useMonitor(): void {
     if (!this.d.state.rig.monitorPower) {
-      this.d.toast(this.d.state.monitor.on ? 'The monitor has no power: plug in its power cable' : 'The monitor is off: press its power button');
+      this.d.toast('The monitor is off: press its power button');
       return;
     }
     this.d.openMonitor();
@@ -319,7 +342,6 @@ export class RigWorld {
     this.root.add(kb);
     this.block(kb, 0.36, 0.018, 0.13, 0, 0.009, 0, 0x23262d, 0.6, 0.2);
     for (let r = 0; r < 4; r++) this.block(kb, 0.33, 0.004, 0.018, 0, 0.02, -0.04 + r * 0.027, 0x3a3e48, 0.5, 0.1);
-    this.addPort('kb-dev', kb, 0, 0.012, -0.066, '-z');
     const kbSign = label('KEYBOARD', 0.07, 0.016);
     kbSign.rotation.x = -Math.PI / 2;
     kbSign.position.set(0.1, 0.0195, 0.052);
@@ -328,7 +350,6 @@ export class RigWorld {
     mouse.position.set(2.07, BENCH_Y, -2.84);
     this.root.add(mouse);
     this.block(mouse, 0.062, 0.028, 0.1, 0, 0.014, 0, 0x23262d, 0.5, 0.2);
-    this.addPort('mouse-dev', mouse, 0, 0.012, -0.052, '-z');
   }
 
   private buildStrip(): void {
@@ -447,7 +468,10 @@ export class RigWorld {
     const { state } = this.d;
     for (const id of [...this.ports.keys()]) if (id.startsWith('pc-') || id === 'usb-front') this.removePort(id);
     for (const id of ['pc-power-btn', 'pc-psu-switch']) this.d.interaction.unregister(id);
+    disposeDetail(this.pcGroup);
     this.pcGroup.clear();
+    this.rocker = null;
+    for (const [k, p] of [...this.plugs]) if (k.startsWith('w') || k === 'pending') { p.parent?.remove(p); this.plugs.delete(k); }
     const c = caseOf(state.build, state.parts);
     const prevCase = this.pcCase;
     this.pcCase = state.build.caseUid;
@@ -464,14 +488,12 @@ export class RigWorld {
     const slots = slotsFor(state.build, state.parts);
     const slot = (id: string) => slots.find((s) => s.id === id);
     const g = this.pcGroup;
-    // front: power button + USB
-    const pb = this.block(g, 0.02, 0.02, 0.012, 0.035, h / 2 - 0.035, dd / 2 + 0.004, 0xc8ccd2, 0.3, 0.7);
+    // front: power button (cap is part of the case detail) + USB port
     const pbHit = this.proxy(g, 0.045, 0.045, 0.04, 0.035, h / 2 - 0.035, dd / 2 + 0.012);
     this.d.interaction.register({ id: 'pc-power-btn', name: 'PC power button', object: pbHit, range: 3.2, modes: MODES, actions: [{ key: 'E', label: 'Press power button', modes: MODES, run: () => this.d.rig.press() }] });
-    void pb;
     const usb = new THREE.Group();
-    usb.position.set(-0.03, h / 2 - 0.035, dd / 2 + 0.004);
-    this.block(usb, 0.03, 0.012, 0.006, 0, 0, 0, 0x2a5fb0, 0.5, 0.3);
+    usb.position.set(-0.03, h / 2 - 0.035, dd / 2 + 0.0005);
+    usb.add(socketModel('usb'));
     usb.add(this.proxy(usb, 0.05, 0.04, 0.04, 0, 0, 0.01));
     g.add(usb);
     this.ports.set('usb-front', { id: 'usb-front', obj: usb });
@@ -488,16 +510,16 @@ export class RigWorld {
     });
     // rear: PSU
     const psu = slot('psu');
-    if (psu && state.build.mounts['psu']) {
-      this.addPort('pc-ac', g, psu.pos[0] - 0.035, psu.pos[1] + 0.012, rear, '-z');
-      const sw = this.block(g, 0.026, 0.02, 0.01, psu.pos[0] + 0.04, psu.pos[1] + 0.012, rear - 0.004, 0xb8281f, 0.5, 0.2);
-      const hit = this.proxy(g, 0.05, 0.04, 0.04, psu.pos[0] + 0.04, psu.pos[1] + 0.012, rear - 0.012);
-      void sw;
+    const hasPsu = !!(psu && state.build.mounts['psu']);
+    if (psu && hasPsu) {
+      this.addPort('pc-ac', g, psu.pos[0] - 0.035, psu.pos[1] + 0.012, rear - 0.001, '-z');
+      this.rocker = this.block(g, 0.018, 0.014, 0.009, psu.pos[0] + psu.size[0] * 0.27, psu.pos[1] + 0.012, rear - 0.005, 0xc4231a, 0.4, 0.2);
+      const hit = this.proxy(g, 0.05, 0.04, 0.04, psu.pos[0] + psu.size[0] * 0.27, psu.pos[1] + 0.012, rear - 0.012);
       this.d.interaction.register({ id: 'pc-psu-switch', name: 'PSU power switch', object: hit, range: 3.2, modes: MODES, actions: [{ key: 'E', label: 'Flip PSU switch', modes: MODES, run: () => this.flipPsu() }] });
     }
-    // rear: motherboard I/O
+    // rear: motherboard I/O (LAN, HDMI, DisplayPort are usable; USB and audio are decoration)
     if (state.build.mounts['mobo']) {
-      const io: [string, number][] = [['pc-usb-0', 6], ['pc-usb-1', 25], ['pc-usb-2', 44], ['pc-lan', 63], ['pc-hdmi-mobo', 82], ['pc-dp-mobo', 101]];
+      const io: [string, number][] = [['pc-lan', 63], ['pc-hdmi-mobo', 82], ['pc-dp-mobo', 101]];
       for (const [id, v] of io) {
         const p = boardToCase(c, 'atx', { u: 0, v });
         this.addPort(id, g, p[0] - 0.02, p[1], rear, '-z', 0.036);
@@ -509,6 +531,7 @@ export class RigWorld {
       this.addPort('pc-hdmi-gpu', g, gpuSlot.pos[0], gpuSlot.pos[1] + 0.03, rear, '-z', 0.032);
       this.addPort('pc-dp-gpu', g, gpuSlot.pos[0], gpuSlot.pos[1] - 0.003, rear, '-z', 0.032);
     }
+    g.add(buildCaseDetail({ c, mobo: !!state.build.mounts['mobo'], gpu: !!state.build.mounts['pcie-0'], psu: psu && hasPsu ? { pos: [psu.pos[0], psu.pos[1], psu.pos[2]], size: [psu.size[0], psu.size[1], psu.size[2]] } : null }));
     void w;
     // cables that lost their port (part removed) are pulled out
     const avail = new Set([...this.ports.keys()]);
@@ -559,6 +582,7 @@ export class RigWorld {
     this.drawer.position.z = this.drawerT * 0.34;
     // pending cable only while a cable is in the hands
     if (this.pending && !this.heldCable()) this.pending = null;
+    if (this.rocker) this.rocker.rotation.x = state.rig.psuSwitch ? 0.35 : -0.35;
     this.drawPending();
     this.drawWires();
     this.drawScreen();
@@ -571,20 +595,74 @@ export class RigWorld {
     return true;
   }
 
+  /** World position of a port's plug opening and the direction a plugged cable leaves in. */
+  private portFrame(id: string, pos: THREE.Vector3, n: THREE.Vector3): boolean {
+    const p = this.ports.get(id);
+    if (!p) return false;
+    p.obj.getWorldPosition(pos);
+    p.obj.getWorldQuaternion(this.q);
+    n.set(0, 0, 1).applyQuaternion(this.q);
+    return true;
+  }
+
+  private portPlug(key: string, portId: string, kind: CableKind): number {
+    const p = this.ports.get(portId);
+    const def = getPort(portId) as PortDef | undefined;
+    if (!p || !def) return 0.05;
+    let plug = this.plugs.get(key);
+    if (!plug || plug.parent !== p.obj) {
+      plug?.parent?.remove(plug);
+      const made = plugModel(PLUG_OF[def.role]!, CABLE_COLOR[kind]);
+      made.group.position.z = plugAndSocketGap;
+      made.group.userData['exit'] = made.exit;
+      p.obj.add(made.group);
+      this.plugs.set(key, made.group);
+      plug = made.group;
+    }
+    return (plug.userData['exit'] as number) + plugAndSocketGap;
+  }
+
+  private dropPlug(key: string): void {
+    const p = this.plugs.get(key);
+    p?.parent?.remove(p);
+    this.plugs.delete(key);
+  }
+
+  /** A hanging cable between two plug exits; `slack` in meters of extra length makes it sag. */
+  private cableCurve(a: THREE.Vector3, na: THREE.Vector3, b: THREE.Vector3, nb: THREE.Vector3 | null, slack: number): THREE.CatmullRomCurve3 {
+    const pa = a.clone().addScaledVector(na, 0.07);
+    const pb = nb ? b.clone().addScaledVector(nb, 0.07) : b.clone();
+    const sag = Math.min(0.35, 0.03 + slack * 0.25);
+    const at = (t: number): THREE.Vector3 => {
+      const p = pa.clone().lerp(pb, t);
+      p.y = Math.max(BENCH_Y + 0.012, p.y - sag * Math.sin(Math.PI * t));
+      return p;
+    };
+    const pts = [a.clone(), pa, at(0.25), at(0.5), at(0.75)];
+    if (nb) pts.push(pb, b.clone());
+    else pts.push(b.clone());
+    return new THREE.CatmullRomCurve3(pts);
+  }
+
   private drawPending(): void {
     const h = this.held();
-    if (!this.pending || !h || !this.portWorld(this.pending, this.a)) {
-      this.pendingLine.visible = false;
+    const kind = this.heldCable();
+    if (!this.pending || !h || !kind || !this.portFrame(this.pending, this.a, this.na)) {
+      this.pendingTube.visible = false;
+      this.dropPlug('pending');
       return;
     }
     const mesh = this.d.items.get(h.id);
     if (!mesh) return;
+    const off = this.portPlug('pending', this.pending, kind);
+    this.ea.copy(this.a).addScaledVector(this.na, off);
     mesh.getWorldPosition(this.b);
-    const pos = this.pendingLine.geometry.getAttribute('position') as THREE.BufferAttribute;
-    pos.setXYZ(0, this.a.x, this.a.y, this.a.z);
-    pos.setXYZ(1, this.b.x, this.b.y, this.b.z);
-    pos.needsUpdate = true;
-    this.pendingLine.visible = true;
+    const len = this.ea.distanceTo(this.b);
+    const curve = this.cableCurve(this.ea, this.na, this.b, null, Math.max(0, CABLE_LENGTH[kind] - len));
+    this.pendingTube.geometry.dispose();
+    this.pendingTube.geometry = new THREE.TubeGeometry(curve, 24, CABLE_RADIUS[kind], 6, false);
+    (this.pendingTube.material as THREE.MeshStandardMaterial).color.setHex(CABLE_COLOR[kind]);
+    this.pendingTube.visible = true;
   }
 
   private drawWires(): void {
@@ -592,27 +670,22 @@ export class RigWorld {
     const alive = new Set<string>();
     const stretched: string[] = [];
     for (const w of wires) {
-      if (!this.portWorld(w.a, this.a) || !this.portWorld(w.b, this.b)) continue;
+      if (!this.portFrame(w.a, this.a, this.na) || !this.portFrame(w.b, this.b, this.nb)) continue;
       const dist0 = this.a.distanceTo(this.b);
       if (!withinReach(w.kind, dist0)) {
         stretched.push(w.id);
         continue;
       }
       alive.add(w.id);
-      const key = `${this.a.x.toFixed(3)},${this.a.y.toFixed(3)},${this.a.z.toFixed(3)}|${this.b.x.toFixed(3)},${this.b.y.toFixed(3)},${this.b.z.toFixed(3)}`;
+      const offA = this.portPlug(`${w.id}:a`, w.a, w.kind);
+      const offB = this.portPlug(`${w.id}:b`, w.b, w.kind);
+      this.ea.copy(this.a).addScaledVector(this.na, offA);
+      this.eb.copy(this.b).addScaledVector(this.nb, offB);
+      const key = `${this.ea.x.toFixed(3)},${this.ea.y.toFixed(3)},${this.ea.z.toFixed(3)}|${this.eb.x.toFixed(3)},${this.eb.y.toFixed(3)},${this.eb.z.toFixed(3)}`;
       const cur = this.wireMeshes.get(w.id);
       if (cur && cur.key === key) continue;
-      const dist = this.a.distanceTo(this.b);
-      const sag = Math.min(0.3, 0.04 + Math.max(0, CABLE_LENGTH[w.kind] - dist) * 0.12);
-      const mid = this.a.clone().lerp(this.b, 0.5);
-      mid.y = Math.max(BENCH_Y + 0.012, Math.min(this.a.y, this.b.y) - sag);
-      const lo = (t: number): THREE.Vector3 => {
-        const p = this.a.clone().lerp(this.b, t);
-        p.y = Math.max(BENCH_Y + 0.012, p.y - sag * (1 - Math.abs(t - 0.5) * 2) * 0.6);
-        return p;
-      };
-      const curve = new THREE.CatmullRomCurve3([this.a.clone(), lo(0.2), mid, lo(0.8), this.b.clone()]);
-      const geo = new THREE.TubeGeometry(curve, 24, 0.0045, 6, false);
+      const curve = this.cableCurve(this.ea, this.na, this.eb, this.nb, Math.max(0, CABLE_LENGTH[w.kind] - dist0));
+      const geo = new THREE.TubeGeometry(curve, 36, CABLE_RADIUS[w.kind], 6, false);
       if (cur) {
         cur.mesh.geometry.dispose();
         cur.mesh.geometry = geo;
@@ -636,7 +709,29 @@ export class RigWorld {
       e.mesh.geometry.dispose();
       (e.mesh.material as THREE.Material).dispose();
       this.wireMeshes.delete(id);
+      this.dropPlug(`${id}:a`);
+      this.dropPlug(`${id}:b`);
     }
+  }
+
+  /** Cables that are always attached: monitor power cord and the keyboard / mouse USB leads. */
+  private buildDecor(): void {
+    const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+    const cord = (pts: THREE.Vector3[], r: number, color: number): void => {
+      const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, r, 6, false), this.mat(color, 0.7, 0));
+      m.castShadow = true;
+      this.root.add(m);
+    };
+    const strip = this.ports.get('strip-1');
+    if (strip) {
+      const made = plugModel('mains', CABLE_COLOR.power);
+      made.group.position.z = plugAndSocketGap;
+      strip.obj.add(made.group);
+    }
+    cord([v(1.85, 1.02, -3.268), v(1.86, 0.945, -3.3), v(2.2, 0.936, -3.38), v(2.7, 0.95, -3.4), v(2.93, 1.08, -3.33), v(2.95, 1.12, -3.398)], 0.0058, CABLE_COLOR.power);
+    cord([v(1.85, 0.943, -2.905), v(1.9, 0.935, -3.05), v(2.08, 0.935, -3.2), v(2.09, 0.945, -3.27), v(2.064, 0.953, -3.29)], 0.0028, 0x15161a);
+    cord([v(2.07, 0.944, -2.89), v(2.06, 0.935, -3.05), v(2.1, 0.936, -3.2), v(2.095, 0.946, -3.25), v(2.064, 0.953, -3.27)], 0.0028, 0x15161a);
+    for (const z of [-0.07, -0.05]) this.block(this.root, 0.026, 0.007, 0.015, 2.015 + 0.012, 0.9525, -3.22 + z, 0x15161a, 0.6, 0.1);
   }
 
   private drawScreen(): void {
@@ -648,8 +743,7 @@ export class RigWorld {
     const res = rig.res;
     const t = rig.t < 2.3 ? Math.floor(rig.t * 4) : 99;
     const key = JSON.stringify([state.rig, rig.on, res?.screen, res?.cpuTempC, res?.powerW, res?.shutdown, t, this.osd]);
-    const powered = state.wires.some((w) => w.kind === 'power' && (w.a === 'mon-ac' || w.b === 'mon-ac'));
-    (this.led.material as THREE.MeshBasicMaterial).color.setHex(state.rig.monitorPower ? 0x39ff6a : powered ? 0xffb000 : 0x222222);
+    (this.led.material as THREE.MeshBasicMaterial).color.setHex(state.rig.monitorPower ? 0x39ff6a : 0xffb000);
     if (key === this.screenKey) return;
     this.screenKey = key;
     const f = monitorFrame({ rig: state.rig, res, on: rig.on, t: rig.t });

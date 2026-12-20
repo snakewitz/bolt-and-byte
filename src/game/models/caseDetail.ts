@@ -1,0 +1,158 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { boardPlaneX } from '../../sim/machine/layout';
+import type { CaseDef } from '../../sim/parts/types';
+import { socketModel } from './ports';
+
+/** Exterior detail of the PC case: rear shield, slot covers, PSU plate, vents, screws, front I/O. Static meshes are merged per material. */
+const M = {
+  shield: new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.35, metalness: 0.85 }),
+  cover: new THREE.MeshStandardMaterial({ color: 0x2d3036, roughness: 0.5, metalness: 0.6 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.9, metalness: 0 }),
+  trim: new THREE.MeshStandardMaterial({ color: 0x121317, roughness: 0.5, metalness: 0.3 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0xc4c8cf, roughness: 0.3, metalness: 0.9 }),
+  psu: new THREE.MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.55, metalness: 0.5 }),
+  sticker: new THREE.MeshStandardMaterial({ color: 0xd8d8cf, roughness: 0.8, metalness: 0 }),
+  led: new THREE.MeshStandardMaterial({ color: 0x0a3a1a, emissive: 0x32ff5a, emissiveIntensity: 0.9 }),
+  rubber: new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.95, metalness: 0 }),
+};
+type MatKey = keyof typeof M;
+
+class Merger {
+  private parts = new Map<MatKey, THREE.BufferGeometry[]>();
+  private push(k: MatKey, g: THREE.BufferGeometry): void {
+    const l = this.parts.get(k) ?? [];
+    l.push(g);
+    this.parts.set(k, l);
+  }
+  box(k: MatKey, w: number, h: number, d: number, x: number, y: number, z: number): void {
+    this.push(k, new THREE.BoxGeometry(w, h, d).translate(x, y, z));
+  }
+  cyl(k: MatKey, r: number, len: number, axis: 'x' | 'y' | 'z', x: number, y: number, z: number, seg = 14): void {
+    const g = new THREE.CylinderGeometry(r, r, len, seg);
+    if (axis === 'z') g.rotateX(Math.PI / 2);
+    if (axis === 'x') g.rotateZ(Math.PI / 2);
+    this.push(k, g.translate(x, y, z));
+  }
+  ring(k: MatKey, r: number, tube: number, x: number, y: number, z: number): void {
+    this.push(k, new THREE.TorusGeometry(r, tube, 6, 28).translate(x, y, z));
+  }
+  build(parent: THREE.Object3D): void {
+    for (const [k, list] of this.parts) {
+      const geo = mergeGeometries(list, false);
+      for (const g of list) g.dispose();
+      if (!geo) continue;
+      const mesh = new THREE.Mesh(geo, M[k]);
+      mesh.castShadow = true;
+      mesh.userData['merged'] = true;
+      parent.add(mesh);
+    }
+  }
+}
+
+function put(parent: THREE.Object3D, o: THREE.Object3D, x: number, y: number, z: number, face: 'rear' | 'front'): void {
+  o.position.set(x, y, z);
+  if (face === 'rear') o.rotation.y = Math.PI;
+  parent.add(o);
+}
+
+export interface DetailInput {
+  c: CaseDef;
+  mobo: boolean;
+  gpu: boolean;
+  psu: { pos: [number, number, number]; size: [number, number, number] } | null;
+}
+
+export function buildCaseDetail(inp: DetailInput): THREE.Group {
+  const { c } = inp;
+  const [w, h, dd] = c.size;
+  const g = new THREE.Group();
+  const m = new Merger();
+  const zr = -dd / 2 - 0.001; // rear plates sit on the rear wall
+  const zf = dd / 2 + 0.0008;
+  const plane = boardPlaneX(c);
+  const yAt = (v: number): number => h / 2 - c.topGapMm / 1000 - v / 1000;
+
+  // ---------- rear: motherboard I/O shield, slot covers, fan ----------
+  if (inp.mobo) {
+    const top = yAt(-6);
+    const bot = yAt(126);
+    m.box('shield', 0.046, top - bot, 0.002, plane - 0.022, (top + bot) / 2, zr);
+    for (const v of [6, 25, 44]) put(g, socketModel('usb'), plane - 0.02, yAt(v), zr - 0.0008, 'rear');
+    for (const [i, x] of [-0.012, 0, 0.012].entries()) {
+      const jack = socketModel('audio');
+      put(g, jack, plane - 0.022 + x, yAt(118), zr - 0.0008, 'rear');
+      void i;
+    }
+  }
+  const psuTop = inp.psu ? inp.psu.pos[1] + inp.psu.size[1] / 2 : -h / 2 + 0.02;
+  for (let k = 1; k <= 6; k++) {
+    const y = yAt(175 + 20.32 * k);
+    if (y - 0.009 < psuTop + 0.004) break;
+    m.box('cover', 0.11, 0.0178, 0.002, plane - 0.065, y, zr);
+    for (const sx of [-0.04, -0.03, -0.02, -0.01, 0, 0.01, 0.02, 0.03]) for (const sy of [-0.004, 0.004]) m.box('dark', 0.006, 0.0022, 0.0006, plane - 0.065 + sx, y + sy, zr - 0.0012);
+    m.cyl('steel', 0.0038, 0.003, 'z', plane - 0.065, y, zr - 0.0022, 10); // tool-less thumbscrew
+  }
+  if (inp.gpu) {
+    const y = yAt(175) + 0.0135;
+    m.box('shield', 0.06, 0.0406, 0.002, plane - 0.05, y, zr);
+    for (const sy of [-0.012, 0.012]) m.cyl('steel', 0.0035, 0.003, 'z', plane - 0.005, y + sy * 1.4, zr - 0.0022, 10);
+    for (let i = 0; i < 6; i++) m.box('dark', 0.012, 0.0022, 0.0006, plane - 0.095 + i * 0.0, y + (i - 2.5) * 0.0055, zr - 0.0012);
+  }
+  if (inp.mobo) {
+    const fy = yAt(-6) + 0.07;
+    if (fy + 0.05 < h / 2) {
+      const fx = plane - 0.022;
+      for (const r of [0.012, 0.024, 0.036]) m.ring('dark', r, 0.0012, fx, fy, zr - 0.001);
+      m.cyl('dark', 0.011, 0.002, 'z', fx, fy, zr - 0.001, 16);
+      m.box('dark', 0.074, 0.0016, 0.0016, fx, fy, zr - 0.001);
+      m.box('dark', 0.0016, 0.074, 0.0016, fx, fy, zr - 0.001);
+    }
+  }
+
+  // ---------- rear: power supply ----------
+  if (inp.psu) {
+    const [px, py] = inp.psu.pos;
+    const [pw, ph] = inp.psu.size;
+    m.box('psu', pw, ph, 0.003, px, py, zr - 0.0005);
+    for (let i = 0; i < 6; i++) m.box('dark', pw * 0.7, 0.0028, 0.0008, px - 0.005, py - 0.005 - ph * 0.12 - i * 0.0052 + 0.026, zr - 0.0022);
+    m.box('trim', 0.034, 0.026, 0.004, px + pw * 0.27, py + 0.012, zr - 0.001); // switch bezel
+    m.box('sticker', 0.03, 0.014, 0.0006, px + pw * 0.27, py - ph * 0.3, zr - 0.0022);
+    for (const sx of [-0.0675, 0.0675]) for (const sy of [-0.03, 0.03]) m.cyl('steel', 0.0032, 0.003, 'z', px + sx * (pw / 0.15), py + sy * (ph / 0.086), zr - 0.0022, 8);
+  }
+
+  // ---------- rear: side panel thumbscrews ----------
+  for (const sy of [-1, 1]) {
+    m.cyl('steel', 0.0045, 0.006, 'z', -w / 2 + 0.014, sy * (h / 2 - 0.016), zr - 0.003, 12);
+    m.box('dark', 0.006, 0.0012, 0.001, -w / 2 + 0.014, sy * (h / 2 - 0.016), zr - 0.0063);
+  }
+
+  // ---------- front: trim, intake slats, logo, power button, I/O ----------
+  const rowY = h / 2 - 0.035;
+  m.box('trim', Math.min(w - 0.03, 0.2), 0.03, 0.0012, 0.0, rowY, zf);
+  if (c.style !== 'mesh') for (let i = 0; i < 12; i++) m.box('rubber', w - 0.05, 0.0042, 0.0016, 0, -h / 2 + 0.05 + i * 0.0125, zf);
+  m.box('steel', 0.05, 0.011, 0.0012, 0, -h / 2 + 0.028, zf);
+  m.cyl('steel', 0.0105, 0.006, 'z', 0.035, rowY, dd / 2 + 0.003, 20); // power button cap
+  m.ring('led', 0.0132, 0.0011, 0.035, rowY, dd / 2 + 0.0012);
+  m.cyl('dark', 0.0045, 0.004, 'z', 0.07, rowY, dd / 2 + 0.002, 10); // reset
+  const lim = w / 2 - 0.016;
+  for (const [type, x] of [['usb', -0.058], ['usbc', -0.083], ['audio', -0.1], ['audio', -0.113]] as const) {
+    if (Math.abs(x) > lim) continue;
+    put(g, socketModel(type), x, rowY, dd / 2 + 0.0005, 'front');
+  }
+
+  // ---------- top vents, tray grommets ----------
+  if (c.style !== 'cube') for (let i = 0; i < 14; i++) m.box('dark', 0.0035, 0.0008, Math.min(0.14, dd * 0.4), -w / 2 + 0.03 + i * ((w - 0.06) / 13), h / 2 + 0.0003, -dd * 0.1);
+  const zg = -dd / 2 + 0.3;
+  if (zg < dd / 2 - 0.03) for (const v of [60, 150, 240]) {
+    m.box('rubber', 0.0008, 0.06, 0.014, w / 2 - 0.0125, yAt(v), zg);
+  }
+  m.build(g);
+  return g;
+}
+
+export function disposeDetail(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (o.userData['merged']) (o as THREE.Mesh).geometry.dispose();
+  });
+}

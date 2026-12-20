@@ -105,17 +105,14 @@ try {
     check((await api('held')) === null, `cable ${box} should be used up after plugging ${a} -> ${b}`);
   };
   await plug('cable-power', 'strip-0', 'pc-ac');
-  await plug('cable-power', 'strip-1', 'mon-ac');
   await plug('cable-hdmi', 'pc-hdmi-gpu', 'mon-hdmi');
-  await plug('cable-usb', 'kb-dev', 'pc-usb-0');
-  await plug('cable-usb', 'mouse-dev', 'pc-usb-1');
   await api('rotateMachine', Math.PI);
   await api('benchView', 0.8, 0.5, 0.2);
   await page.waitForTimeout(900);
   await shot('3b-rear-cabled');
   await api('rotateMachine', 0);
   const before = await api('rigInfo');
-  check(before.rig.ac && before.rig.monitorCable === 'hdmi' && before.rig.keyboard && before.rig.mouse && !before.rig.monitorPower, `rig should follow the cables (monitor still off): ${JSON.stringify(before.rig)}`);
+  check(before.rig.ac && before.rig.monitorCable === 'hdmi' && before.rig.keyboard && before.rig.mouse && !before.rig.monitorPower, `rig should follow the cables (monitor still off, keyboard and mouse always connected): ${JSON.stringify(before.rig)}`);
   check(await api('act', 'mon-power'), 'monitor power button');
   check(await api('act', 'pc-psu-switch'), 'PSU switch');
   check(await api('act', 'pc-power-btn'), 'case power button');

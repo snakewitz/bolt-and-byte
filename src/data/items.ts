@@ -11,7 +11,6 @@ export const ITEM_KINDS: Record<string, ItemKindDef> = {
   'cable-hdmi': { id: 'cable-hdmi', name: 'HDMI cable', label: 'HDMI', size: [0.12, 0.04, 0.12], weight: 0.2, twoHanded: false, color: 0x3b3f4a },
   'cable-dp': { id: 'cable-dp', name: 'DisplayPort cable', label: 'DP', size: [0.12, 0.04, 0.12], weight: 0.2, twoHanded: false, color: 0x3a5a8a },
   'cable-lan': { id: 'cable-lan', name: 'LAN cable', label: 'LAN', size: [0.12, 0.04, 0.12], weight: 0.2, twoHanded: false, color: 0xc9a43a },
-  'cable-usb': { id: 'cable-usb', name: 'USB cable', label: 'USB', size: [0.1, 0.03, 0.1], weight: 0.1, twoHanded: false, color: 0x8a8d95 },
   'usb-os': { id: 'usb-os', name: 'USB stick: Bolt OS installer', label: 'OS', size: [0.07, 0.014, 0.025], weight: 0.02, twoHanded: false, color: 0x2e7d4f },
   'usb-drivers': { id: 'usb-drivers', name: 'USB stick: Driver pack', label: 'DRV', size: [0.07, 0.014, 0.025], weight: 0.02, twoHanded: false, color: 0x2f6bb0 },
   'usb-memtest': { id: 'usb-memtest', name: 'USB stick: Memory test', label: 'MEM', size: [0.07, 0.014, 0.025], weight: 0.02, twoHanded: false, color: 0xb0562f },

@@ -1,3 +1,4 @@
+import { cableCoil, usbStick } from './models/ports';
 import * as THREE from 'three';
 import { ALL_ITEM_KINDS } from '../data/items';
 import { PARTS, getPart } from '../data/parts';
@@ -76,6 +77,21 @@ const QUALITY: Record<Quality, { shadowMap: number; pixelRatioCap: number }> = {
 const GAME_MIN_PER_SEC = 0.2;
 const CENTER = new THREE.Vector2(0, 0);
 const BENCH_HINT = 'RMB: orbit  \u00b7  Wheel: zoom  \u00b7  LMB drag: rotate PC  \u00b7  T: turn PC around  \u00b7  F: lay down  \u00b7  X: side panel  \u00b7  E/LMB: cables  \u00b7  hold LMB: screw  \u00b7  Space: back';
+
+const COIL: Record<string, [Parameters<typeof cableCoil>[0], Parameters<typeof cableCoil>[1], number]> = {
+  'cable-power': ['mains', 'c13', 0x1b1b1f],
+  'cable-hdmi': ['hdmi', 'hdmi', 0x32353e],
+  'cable-dp': ['dp', 'dp', 0x35527d],
+  'cable-lan': ['rj45', 'rj45', 0x2f6fb5],
+};
+const STICK_COLOR: Record<string, number> = { 'usb-os': 0x2e7d4f, 'usb-drivers': 0x2f6bb0, 'usb-memtest': 0xb0562f };
+/** Hand-held cables and USB sticks are real models instead of labelled boxes. */
+function carriedModel(kind: string): THREE.Object3D | null {
+  const c = COIL[kind];
+  if (c) return cableCoil(c[0], c[1], c[2]);
+  const st = STICK_COLOR[kind];
+  return st ? usbStick(st) : null;
+}
 
 export class Game {
   ready = false;
@@ -274,7 +290,7 @@ export class Game {
     this.debug = new DebugOverlay(root);
 
     // Items + carrying
-    const items = new ItemsView(ALL_ITEM_KINDS, (k) => (PARTS[k] ? this.models.get(PARTS[k]) : null));
+    const items = new ItemsView(ALL_ITEM_KINDS, (k) => (PARTS[k] ? this.models.get(PARTS[k]) : carriedModel(k)));
     this.machine = new BenchMachine(this.state.bench);
     this.scene.add(this.machine.root);
     const crateMesh = buildCrate();

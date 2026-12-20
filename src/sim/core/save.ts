@@ -140,7 +140,7 @@ export function deserialize(json: string): SaveGame {
   if (!Array.isArray(merged.wires)) merged.wires = [];
   merged.monitor = { ...MONITOR_DEFAULT, ...(o['monitor'] as Partial<Monitor> | undefined) };
   // v7 -> v8: cables are physical now. Everything that used to be a switch in the old PC panel starts unplugged.
-  if (version < 8) merged.rig = { ...merged.rig, ac: false, lan: false, keyboard: false, mouse: false, monitorCable: 'none', monitorPower: false };
+  if (version < 8) merged.rig = { ...merged.rig, ac: false, lan: false, keyboard: true, mouse: true, monitorCable: 'none', monitorPower: false };
   if (!Array.isArray(merged.activeFaults)) merged.activeFaults = [];
   merged.screwBin = { ...SCREW_BIN_DEFAULT, ...(o['screwBin'] as Partial<SaveGame['screwBin']> | undefined) };
   merged.build = { ...newMachine(), ...(o['build'] as Partial<MachineState> | undefined) };
