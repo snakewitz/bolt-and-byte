@@ -1,7 +1,7 @@
 # Roadmap
 
 - [x] **P0** Project skeleton, tooling, docs, Pages auto-deploy, empty shop room + first-person controller
-- [ ] **P1** Shop room, carry/place, interaction framework, workbench mode, HUD/tablet skeleton, audio manager
+- [x] **P1** Shop room, carry/place, interaction framework, workbench mode, HUD/tablet skeleton, audio manager
 - [ ] **P2** Parts data + procedural models (core 8 categories), slots/snapping, compatibility, screws/standoffs, first minigames
 - [ ] **P3** Basic cables & ports, power chain, boot simulation v1, test station + monitor overlay
 - [ ] **P4** Fault engine v1 (~8 faults), diagnosis loop, simple customer job + quote + payout -> **MVP**

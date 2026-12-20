@@ -9,6 +9,8 @@ export interface Settings {
   mouseSensitivity: number; // 0.2 - 3
   invertY: boolean;
   volumeMaster: number; // 0..1
+  volumeSfx: number;
+  volumeAmbience: number;
   hints: 'off' | 'subtle' | 'strong';
   assistOverlays: boolean;
   minigames: 'full' | 'quick' | 'auto';
@@ -21,6 +23,8 @@ export const DEFAULT_SETTINGS: Settings = {
   mouseSensitivity: 1,
   invertY: false,
   volumeMaster: 0.8,
+  volumeSfx: 0.9,
+  volumeAmbience: 0.5,
   hints: 'off',
   assistOverlays: true,
   minigames: 'auto',

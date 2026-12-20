@@ -23,8 +23,12 @@ export class PlayerController {
   private tmp = new THREE.Vector3();
   sensitivity = 1;
   invertY = false;
-  /** Disabled while in menus / workbench mode (later phases). */
+  /** Disabled while in menus / workbench mode. */
   enabled = true;
+  /** Walk speed multiplier (carrying heavy things). */
+  speedFactor = 1;
+  /** Horizontal distance moved during the last update (for footsteps). */
+  lastMoved = 0;
 
   constructor(
     camera: THREE.PerspectiveCamera,
@@ -49,7 +53,7 @@ export class PlayerController {
       if (input.isDown('KeyA')) fx -= 1;
       if (input.isDown('KeyD')) fx += 1;
     }
-    const speed = input.isDown('ShiftLeft') ? SPRINT : WALK;
+    const speed = (input.isDown('ShiftLeft') ? SPRINT : WALK) * this.speedFactor;
     const len = Math.hypot(fx, fz) || 1;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
@@ -59,11 +63,20 @@ export class PlayerController {
     const target = this.tmp.set(wx * speed, 0, wz * speed);
     this.vel.lerp(target, 1 - Math.exp(-14 * dt));
 
+    const px = this.position.x;
+    const pz = this.position.z;
     this.moveAxis('x', this.vel.x * dt);
     this.moveAxis('z', this.vel.z * dt);
+    this.lastMoved = Math.hypot(this.position.x - px, this.position.z - pz);
 
     this.camera.position.set(this.position.x, EYE_HEIGHT, this.position.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+  }
+
+  /** Camera pose the player would have right now (used for bench transitions). */
+  getPose(outPos: THREE.Vector3, outQuat: THREE.Quaternion): void {
+    outPos.set(this.position.x, EYE_HEIGHT, this.position.z);
+    outQuat.setFromEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
   }
 
   private moveAxis(axis: 'x' | 'z', delta: number): void {

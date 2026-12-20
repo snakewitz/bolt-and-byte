@@ -1,5 +1,9 @@
 /** Save-game schema + (de)serialization. The whole game state must stay plain JSON. */
-export const SAVE_VERSION = 1;
+import { initialItems } from '../../data/shopLayout';
+import { BENCH_DEFAULT, type BenchState } from '../world/bench';
+import type { ItemState } from '../world/placement';
+
+export const SAVE_VERSION = 2;
 
 export interface SaveGame {
   version: number;
@@ -9,7 +13,13 @@ export interface SaveGame {
   gameMinutes: number;
   player: { x: number; y: number; z: number; yaw: number; pitch: number };
   money: number;
-  /** Placeholder for later phases (items, jobs, machines...). */
+  /** All carriable items in the world (the held one keeps its last resting pose). */
+  items: ItemState[];
+  heldId: string | null;
+  bench: BenchState;
+  toolIndex: number;
+  notes: string;
+  /** Placeholder for later phases (jobs, machines...). */
   world: Record<string, unknown>;
 }
 
@@ -21,6 +31,11 @@ export function newGame(seed: number): SaveGame {
     gameMinutes: 9 * 60,
     player: { x: 0, y: 0, z: 2.2, yaw: 0, pitch: 0 },
     money: 500,
+    items: initialItems(),
+    heldId: null,
+    bench: { ...BENCH_DEFAULT },
+    toolIndex: 0,
+    notes: '',
     world: {},
   };
 }
@@ -35,10 +50,13 @@ export function deserialize(json: string): SaveGame {
   const o = raw as Record<string, unknown>;
   const version = typeof o['version'] === 'number' ? o['version'] : 0;
   if (version > SAVE_VERSION) throw new Error(`Save is from a newer version (${version})`);
-  // Future migrations go here: if (version < 2) {...}
+  // Migrations: v1 had no items/bench/tool/notes -> defaults from newGame() fill them in.
   const base = newGame(0);
   const merged = { ...base, ...(o as Partial<SaveGame>), version: SAVE_VERSION };
   merged.player = { ...base.player, ...(o['player'] as Partial<SaveGame['player']> | undefined) };
+  merged.bench = { ...BENCH_DEFAULT, ...(o['bench'] as Partial<BenchState> | undefined) };
+  if (!Array.isArray(merged.items)) merged.items = base.items;
+  if (merged.heldId !== null && !merged.items.some((i) => i.id === merged.heldId)) merged.heldId = null;
   return merged;
 }
 

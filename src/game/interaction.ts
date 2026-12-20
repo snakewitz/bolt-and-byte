@@ -1,42 +1,101 @@
 import * as THREE from 'three';
 
-export interface Interactable {
-  id: string;
-  object: THREE.Object3D;
-  /** Text after the key hint, e.g. "Use workbench". */
-  prompt: string;
-  range: number;
-  onInteract: () => void;
+export type Mode = 'fps' | 'bench';
+export type ActionKey = 'E' | 'LMB' | 'RMB' | 'Q';
+
+export interface Action {
+  key: ActionKey;
+  label: string;
+  modes: Mode[];
+  run: () => void;
+  enabled?: () => boolean;
 }
 
-/** Data-driven registry; the player looks at objects and presses E. */
+export interface Interactable {
+  id: string;
+  name: string;
+  object: THREE.Object3D;
+  /** Max distance from the camera (meters). */
+  range: number;
+  /** Modes in which this object can be targeted. */
+  modes: Mode[];
+  actions: Action[];
+}
+
+interface Entry {
+  item: Interactable;
+  meshes: THREE.Object3D[];
+}
+
+const KEY_CODES: Record<ActionKey, string> = { E: 'KeyE', LMB: 'Mouse0', RMB: 'Mouse2', Q: 'KeyQ' };
+export { KEY_CODES };
+
+/** Data-driven registry. Objects are targeted by a ray; occluders only block it. */
 export class InteractionSystem {
-  private items = new Map<string, Interactable>();
-  private meshes: THREE.Object3D[] = [];
-  private ray = new THREE.Raycaster();
-  private center = new THREE.Vector2(0, 0);
+  private entries = new Map<string, Entry>();
+  private occluders: THREE.Object3D[] = [];
+  private pool: THREE.Object3D[] = [];
+  private dirty = true;
+  private raycaster = new THREE.Raycaster();
   current: Interactable | null = null;
 
+  setOccluders(objs: THREE.Object3D[]): void {
+    this.occluders = objs;
+    this.dirty = true;
+  }
+
   register(item: Interactable): void {
-    this.items.set(item.id, item);
+    const meshes: THREE.Object3D[] = [];
     item.object.traverse((o) => {
       o.userData['interactableId'] = item.id;
-      if ((o as THREE.Mesh).isMesh) this.meshes.push(o);
+      if ((o as THREE.Mesh).isMesh) meshes.push(o);
     });
+    this.entries.set(item.id, { item, meshes });
+    this.dirty = true;
   }
 
-  update(camera: THREE.Camera): void {
-    this.ray.setFromCamera(this.center, camera);
-    this.ray.far = 4;
-    const hit = this.ray.intersectObjects(this.meshes, false)[0];
+  unregister(id: string): void {
+    const e = this.entries.get(id);
+    if (!e) return;
+    e.item.object.traverse((o) => delete o.userData['interactableId']);
+    this.entries.delete(id);
+    this.dirty = true;
+  }
+
+  get(id: string): Interactable | undefined {
+    return this.entries.get(id)?.item;
+  }
+
+  /** The ray used for targeting is exposed so carrying can reuse it. */
+  readonly ray = new THREE.Ray();
+
+  update(camera: THREE.Camera, ndc: THREE.Vector2, mode: Mode): void {
+    if (this.dirty) {
+      this.pool = [...this.occluders];
+      for (const e of this.entries.values()) this.pool.push(...e.meshes);
+      this.dirty = false;
+    }
+    this.raycaster.setFromCamera(ndc, camera);
+    this.ray.copy(this.raycaster.ray);
+    this.raycaster.far = 14;
     this.current = null;
+    const hit = this.raycaster.intersectObjects(this.pool, false)[0];
     if (!hit) return;
     const id = hit.object.userData['interactableId'] as string | undefined;
-    const item = id ? this.items.get(id) : undefined;
-    if (item && hit.distance <= item.range) this.current = item;
+    const e = id ? this.entries.get(id) : undefined;
+    if (e && e.item.modes.includes(mode) && (mode === 'bench' || hit.distance <= e.item.range)) this.current = e.item;
   }
 
-  interact(): void {
-    this.current?.onInteract();
+  /** Actions of the current target that are usable in this mode. */
+  availableActions(mode: Mode): Action[] {
+    return (this.current?.actions ?? []).filter((a) => a.modes.includes(mode) && (a.enabled?.() ?? true));
+  }
+
+  /** Runs the matching action of the current target. Returns true if one ran. */
+  trigger(key: ActionKey, mode: Mode): boolean {
+    const a = this.availableActions(mode).find((x) => x.key === key);
+    if (!a) return false;
+    a.run();
+    return true;
   }
 }
