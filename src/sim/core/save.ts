@@ -1,12 +1,13 @@
 /** Save-game schema + (de)serialization. The whole game state must stay plain JSON. */
 import { initialItems } from '../../data/shopLayout';
+import { RIG_DEFAULT, type Rig } from '../boot/boot';
 import { newMachine } from '../machine/machine';
 import type { FastenerType, MachineState } from '../machine/types';
 import type { PartInstance } from '../parts/types';
 import { BENCH_DEFAULT, type BenchState } from '../world/bench';
 import type { ItemState } from '../world/placement';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export const SCREW_BIN_DEFAULT: Record<FastenerType, number> = { standoff: 12, mobo: 30, psu: 30, bracket: 20, m2: 10, drive: 30, fan: 30, thumb: 6 };
 
@@ -26,6 +27,10 @@ export interface SaveGame {
   parts: Record<string, PartInstance>;
   /** The PC being built on the workbench. */
   build: MachineState;
+  /** Wall socket, PSU switch and monitor setup around the bench PC. */
+  rig: Rig;
+  /** Faults hidden in the PC on the bench (filled by jobs). */
+  activeFaults: string[];
   /** Loose fasteners in the screw bin. */
   screwBin: Record<FastenerType, number>;
   /** Successful assembly minigames (quick mode unlocks after a few). */
@@ -50,6 +55,8 @@ export function newGame(seed: number): SaveGame {
     bench: { ...BENCH_DEFAULT },
     parts: {},
     build: newMachine(),
+    rig: { ...RIG_DEFAULT },
+    activeFaults: [],
     screwBin: { ...SCREW_BIN_DEFAULT },
     minigameWins: 0,
     nextId: 1,
@@ -74,6 +81,8 @@ export function deserialize(json: string): SaveGame {
   const merged = { ...base, ...(o as Partial<SaveGame>), version: SAVE_VERSION };
   merged.player = { ...base.player, ...(o['player'] as Partial<SaveGame['player']> | undefined) };
   merged.bench = { ...BENCH_DEFAULT, ...(o['bench'] as Partial<BenchState> | undefined) };
+  merged.rig = { ...RIG_DEFAULT, ...(o['rig'] as Partial<Rig> | undefined) };
+  if (!Array.isArray(merged.activeFaults)) merged.activeFaults = [];
   merged.screwBin = { ...SCREW_BIN_DEFAULT, ...(o['screwBin'] as Partial<SaveGame['screwBin']> | undefined) };
   merged.build = { ...newMachine(), ...(o['build'] as Partial<MachineState> | undefined) };
   if (!Array.isArray(merged.items)) merged.items = base.items;

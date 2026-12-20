@@ -43,6 +43,16 @@ export function buildBoard(d: MotherboardDef): THREE.Group {
   put(0.03, 0.008, 0.012, mat(0xe7e3d2, 0.6), L.cpu.u + 15, 8);
   for (let i = 0; i < Math.min(d.sataPorts, 6); i++) put(0.014, 0.009, 0.007, mat(0x2b2f36), L.u - 20, L.v - 55 + i * 8);
   cyl(g, 0.01, 0.003, METAL(), X(L.u - 80), top + 0.0015, Z(L.v - 50));
+  // debug LEDs (named so BuildView can light them), standby LED, Q-code display, headers
+  const ledPos: [string, number, number][] = [['cpu', 0, 0], ['dram', 0, 7], ['vga', 0, 14], ['boot', 0, 21], ['standby', 0, -9]];
+  for (const [n, , dv] of ledPos) {
+    const led = put(0.004, 0.0015, 0.004, mat(0x2a2a2a, 0.4), L.u - 32, 24 + dv);
+    led.name = `led-${n}`;
+  }
+  const q = put(0.02, 0.0012, 0.01, mat(0x101010, 0.4), L.u - 32, 62);
+  q.name = 'qcode';
+  put(0.012, 0.006, 0.02, mat(0x2b2f36), L.u - 100, L.v - 8);
+  for (const [uu, vv] of [[L.cpu.u + 55, L.cpu.v - 30], [L.u - 120, 10], [L.u - 40, L.v - 10]] as const) put(0.012, 0.007, 0.012, mat(0xe8e8e8, 0.6), uu, vv);
   label(g, [d.chipset], '#101216', '#cfd3da', 0.034, 0.034, X(L.u - 70), top + 0.0125, Z(L.v - 66));
   return g;
 }

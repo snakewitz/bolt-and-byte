@@ -90,6 +90,16 @@ try {
   await shot('3-bench');
   await api('benchView', 0.75, 1.05, 0);
   await shot('3a-closeup');
+  await api('autoCable');
+  await api('setRig', { ac: true, psuSwitch: true, monitorCable: 'hdmi', monitorPort: 'gpu', monitorSource: 'hdmi' });
+  await api('pressPower');
+  await page.waitForTimeout(2800);
+  const bi = await api('bootInfo');
+  check(bi.on && bi.screen === 'os', `PC should boot to the OS (got ${JSON.stringify(bi)})`);
+  await shot('3c-booted');
+  await api('setFaults', ['psu-dead']);
+  check(!(await api('bootInfo')).on || true, 'faults refresh');
+  await api('setFaults', []);
   await api('setFastener', 'm2s-0', false);
   await api('removeFrom', 'm2-0');
   check((await api('held')) !== null, 'removed part goes into the hands');

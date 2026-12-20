@@ -97,13 +97,16 @@ export function buildFan(d: FanDef): THREE.Group {
   box(g, w, t, dd, frame, 0, -h / 2 + t / 2, 0);
   box(g, t, h - 2 * t, dd, frame, -w / 2 + t / 2, 0, 0);
   box(g, t, h - 2 * t, dd, frame, w / 2 - t / 2, 0, 0);
-  cyl(g, 0.017, dd, mat(0x15161a, 0.5), 0, 0, 0, 'z', 20);
+  const rotor = new THREE.Group();
+  rotor.name = 'rotor';
+  cyl(rotor, 0.017, dd, mat(0x15161a, 0.5), 0, 0, 0, 'z', 20);
   for (let i = 0; i < 9; i++) {
-    const b = box(g, 0.035, 0.014, 0.004, mat(0x20232a, 0.5), 0, 0, 0);
+    const b = box(rotor, 0.035, 0.014, 0.004, mat(0x20232a, 0.5), 0, 0, 0);
     const a = (i / 9) * Math.PI * 2;
     b.position.set(Math.cos(a) * 0.033, Math.sin(a) * 0.033, 0);
     b.rotation.z = a + 0.5;
   }
+  g.add(rotor);
   if (d.rgb) cyl(g, 0.05, 0.002, mat(0xff4fd8, 0.3, 0, 0xff4fd8), 0, 0, dd / 2 - 0.001, 'z', 24);
   return g;
 }

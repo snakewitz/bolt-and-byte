@@ -8,6 +8,7 @@ export class AudioManager {
   private amb!: GainNode;
   private noise!: AudioBuffer;
   private ambienceStarted = false;
+  private fanGain: GainNode | null = null;
   private vols = { master: 0.8, sfx: 0.9, amb: 0.5 };
 
   /** Must be called from a user gesture (click / key). Safe to call repeatedly. */
@@ -161,5 +162,40 @@ export class AudioManager {
     this.burst({ dur: 0.04, filter: 'highpass', freq: 2500, gain: 0.45 });
     this.tone(520, 0.08, 0.3, 'triangle', 0, 240);
     this.tone(780, 0.05, 0.15, 'square', 0.05);
+  }
+
+  /** Motherboard speaker: S = short, L = long. */
+  beeps(pattern: readonly ('S' | 'L')[]): void {
+    let t = 0;
+    for (const b of pattern) {
+      const d = b === 'S' ? 0.11 : 0.4;
+      this.tone(2400, d, 0.12, 'square', t);
+      t += d + 0.12;
+    }
+  }
+
+  /** Case/CPU fan hum while the PC runs. */
+  setFan(on: boolean): void {
+    if (!this.ctx) return;
+    if (!this.fanGain) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 420;
+      f.Q.value = 0.7;
+      this.fanGain = this.ctx.createGain();
+      this.fanGain.gain.value = 0;
+      src.connect(f).connect(this.fanGain).connect(this.sfx);
+      src.start();
+    }
+    this.fanGain.gain.setTargetAtTime(on ? 0.14 : 0, this.ctx.currentTime, 0.25);
+  }
+
+  /** PSU rocker / power button click. */
+  switchClick(): void {
+    this.burst({ dur: 0.03, filter: 'bandpass', freq: 1500, q: 3, gain: 0.4 });
+    this.tone(260, 0.05, 0.2, 'square');
   }
 }

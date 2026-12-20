@@ -1,6 +1,6 @@
 # Status
 
-**Current phase:** P2 complete. Next: P3 (cables, ports, power chain, boot simulation) - see `docs/prompts/2_PHASE_PROMPTS.md`.
+**Current phase:** P3 complete. Next: P4 (fault engine, diagnosis, first customer job) - see `docs/prompts/2_PHASE_PROMPTS.md`.
 
 ## Done (P0 + P1)
 - P0: Vite + TS strict + Three.js + Vitest, GitHub Pages auto-deploy (Pages source must be "GitHub Actions"), seeded Rng, EventBus, settings store, F3 debug overlay.
@@ -21,6 +21,13 @@
 - Parts crate (free test stock) between test station and workbench; tablet Build tab with the build report.
 - Save format v3 (parts registry, build state, screw bin, minigame wins).
 - Tests: 42 unit tests; smoke test builds a full PC through test hooks.
+
+## Done (P3)
+- Ports/cables (`sim/machine/ports.ts`): ATX 24-pin, EPS 8-pin, PCIe 6/8-pin, 12VHPWR, SATA power + data, front-panel header, fan headers. Distinct colors/sizes; wrong plug into a socket is refused with an explanation. Cables are 3D spline tubes with sag (`game/cableView.ts`): LMB a PSU/drive/case cable end to pick it up, LMB a matching socket to plug in, LMB a plugged connector to unplug, Q drops the cable. Cables drop off when a part is removed.
+- `simulateBoot` v1 (`sim/boot/boot.ts`, 25 table-driven tests): AC -> PSU switch -> standby -> power button (front panel) -> rails -> CPU/EPS/BIOS -> RAM -> GPU/PCIe power/iGPU -> storage -> display routing; outputs debug LEDs, Q-code, beep pattern, fans, thermals, power draw, shutdowns, screen state.
+- Bench "PC panel": AC cord, PSU switch, power button, monitor cable (HDMI/DP to GPU or board), monitor source, BIOS view, stress test; fake monitor shows No signal / Input not found / POST / BIOS / No bootable device / desktop. Beeps + fan hum are synthesized; debug LEDs, standby LED, Q-code and fan rotors animate on the 3D models.
+- Hints setting shows the simulator's last log line in the panel.
+- Save v4 (rig + activeFaults).
 
 ## Known issues / notes
 - Pockets/tray for small extra items are not implemented (one held item at a time).

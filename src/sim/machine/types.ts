@@ -45,6 +45,8 @@ export interface MachineState {
   quality: Record<string, number>;
   /** Damage flags set by rough handling, e.g. { cpu: 'bent-pins' }. */
   damage: Record<string, string>;
+  /** Plugged cables: source stub port id -> socket port id. */
+  cables: Record<string, string>;
 }
 
 export type Level = 'ok' | 'issue' | 'blocked';

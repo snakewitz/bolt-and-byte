@@ -4,6 +4,7 @@ import { TOOLS } from '../data/tools';
 import { checkMount } from '../sim/machine/compat';
 import { fastenersFor, slotById } from '../sim/machine/layout';
 import { canRemoveCase, canSetFastener, canUnmount, installCase, mountPart, panelLocked, removeCase, setFastener, unmountPart } from '../sim/machine/machine';
+import { CONN_LABEL, canPlug, plug, portById, unplug } from '../sim/machine/ports';
 import type { FastenerDef, ToolId } from '../sim/machine/types';
 import type { SaveGame } from '../sim/core/save';
 import type { CaseDef, PartDef } from '../sim/parts/types';
@@ -31,6 +32,7 @@ export interface BuildDeps {
   toast: (t: string) => void;
   minigameMode: () => 'full' | 'quick' | 'auto';
   ring: HTMLElement;
+  onChange?: () => void;
 }
 
 const TITLES = { cpu: 'Seat the CPU', ram: 'Seat the RAM stick', gpu: 'Seat the graphics card', cooler: 'Mount the cooler', paste: 'Apply thermal paste' } as const;
@@ -47,6 +49,8 @@ export class BuildController {
   private hold: { id: string; t: number; tick: number } | null = null;
   private warned: string | null = null;
   private cool = false;
+  /** Source port id of the cable stub the player is holding. */
+  heldCable: string | null = null;
 
   constructor(private d: BuildDeps) {
     d.machine.panelBlocked = () => (panelLocked(d.state.build) ? 'Undo the side panel thumbscrews first' : null);
@@ -57,6 +61,7 @@ export class BuildController {
   invalidate(): void {
     this.dirty = true;
     this.fmap = null;
+    this.d.onChange?.();
   }
 
   private caseDef(): CaseDef | null {
@@ -70,7 +75,8 @@ export class BuildController {
     if (!this.dirty && tool === this.lastTool) return;
     this.dirty = false;
     this.lastTool = tool;
-    this.d.view.rebuild(this.d.state.build, this.d.state.parts, tool);
+    if (this.heldCable && !portById(this.d.state.build, this.d.state.parts, this.heldCable)) this.heldCable = null;
+    this.d.view.rebuild(this.d.state.build, this.d.state.parts, tool, this.heldCable);
   }
 
   heldDef(): PartDef | null {
@@ -103,6 +109,21 @@ export class BuildController {
         const tight = !!m.tight[f.id];
         const lines = f.tool === tool ? [`Hold LMB \u2013 ${tight ? 'unscrew' : 'screw in'}`] : [`Needs: ${toolName(f.tool)}`];
         return { hit, name: f.label + (tight ? '' : ' (missing)'), lines, object: null };
+      }
+      case 'port': {
+        const p = portById(m, state.parts, hit.id);
+        if (!p) return null;
+        const dstSrc = p.side === 'dst' ? Object.entries(m.cables).find(([, v]) => v === p.id)?.[0] : undefined;
+        const connected = p.side === 'src' ? !!m.cables[p.id] : !!dstSrc;
+        const lines: string[] = [];
+        if (this.heldCable) {
+          if (p.side === 'dst') {
+            const r = canPlug(m, state.parts, this.heldCable, p.id);
+            lines.push(r.ok ? 'LMB \u2013 Plug in' : r.reason ?? "Doesn't fit");
+          } else lines.push('Q \u2013 drop the cable you are holding');
+        } else if (connected) lines.push('LMB \u2013 Unplug');
+        else if (p.side === 'src') lines.push('LMB \u2013 Pick up cable');
+        return { hit, name: `${p.label} [${CONN_LABEL[p.type]}]${connected ? ' (plugged)' : ''}`, lines, object: null };
       }
       case 'slot': {
         const s = slotById(m, state.parts, hit.id);
@@ -140,6 +161,10 @@ export class BuildController {
   /** Left click on a non-fastener target. Returns true when it handled the click. */
   press(h: Hover): boolean {
     if (this.busy) return true;
+    if (h.hit.kind === 'port') {
+      this.clickPort(h.hit.id);
+      return true;
+    }
     if (h.hit.kind === 'slot') {
       if (!this.heldDef()) return false;
       void this.install(h.hit.id);
@@ -151,6 +176,45 @@ export class BuildController {
       return true;
     }
     return h.hit.kind === 'fastener';
+  }
+
+  private clickPort(id: string): void {
+    const { state } = this.d;
+    const m = state.build;
+    const p = portById(m, state.parts, id);
+    if (!p) return;
+    if (this.heldCable) {
+      if (p.side !== 'dst') return;
+      const r = canPlug(m, state.parts, this.heldCable, id);
+      if (!r.ok) return this.fail(r.reason ?? "That doesn't fit");
+      plug(m, this.heldCable, id);
+      this.heldCable = null;
+      this.d.audio.seat();
+      this.invalidate();
+      return;
+    }
+    if (state.heldId) return this.fail('Put down what you are holding first');
+    const src = p.side === 'src' ? p.id : Object.entries(m.cables).find(([, v]) => v === p.id)?.[0];
+    if (!src) return;
+    unplug(m, src);
+    this.heldCable = src;
+    this.d.audio.clack(0.15);
+    this.invalidate();
+  }
+
+  /** Q: let go of the cable (it hangs loose from its stub). */
+  dropCable(): boolean {
+    if (!this.heldCable) return false;
+    this.heldCable = null;
+    this.invalidate();
+    return true;
+  }
+
+  /** The held cable end follows the cursor. */
+  followCursor(ray: THREE.Ray, h: Hover | null): void {
+    if (!this.heldCable) return this.d.view.cables.setHeld(null, null);
+    const pt = ray.at(Math.max(0.1, (h?.hit.dist ?? 0.5) - 0.02), new THREE.Vector3());
+    this.d.view.cables.setHeld(this.heldCable, this.d.machine.tilt.worldToLocal(pt));
   }
 
   /** E on the case: take it off the bench. */

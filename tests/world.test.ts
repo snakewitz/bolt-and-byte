@@ -116,7 +116,7 @@ describe('save migration', () => {
   it('upgrades a v1 save with defaults and keeps the player position', () => {
     const v1 = { version: 1, savedAt: 1, rngState: 5, gameMinutes: 700, player: { x: 1, y: 0, z: 2, yaw: 0.5, pitch: 0 }, money: 50, world: {} };
     const s = deserialize(JSON.stringify(v1));
-    expect(s.version).toBe(3);
+    expect(s.version).toBe(4);
     expect(s.items.length).toBeGreaterThan(0);
     expect(s.build.caseUid).toBeNull();
     expect(s.screwBin.mobo).toBeGreaterThan(0);

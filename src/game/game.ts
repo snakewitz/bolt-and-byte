@@ -18,6 +18,7 @@ import { Hud } from '../ui/hud';
 import { CrateOverlay } from '../ui/crate';
 import { Minigames } from '../ui/minigames';
 import { PauseMenu } from '../ui/pause';
+import { PowerPanel } from '../ui/powerPanel';
 import { Tablet } from '../ui/tablet';
 import { AudioManager } from './audio';
 import { BenchMachine } from './benchMachine';
@@ -25,6 +26,8 @@ import { BuildController, type Hover } from './buildController';
 import { BuildView } from './buildView';
 import { CRATE, buildCrate } from './crateModel';
 import { PartModels } from './models';
+import { RigController } from './rigController';
+import { autoCable } from '../sim/machine/ports';
 import { CarryController } from './carry';
 import { applyDaylight } from './daynight';
 import { Highlighter } from './highlight';
@@ -83,6 +86,7 @@ export class Game {
   private buildView!: BuildView;
   private build!: BuildController;
   private crate!: CrateOverlay;
+  private rig!: RigController;
   private hover: Hover | null = null;
   private bench = new BenchController();
   private autosaveTimer = 0;
@@ -190,7 +194,15 @@ export class Game {
       toast: (t) => this.hud.toast(t),
       minigameMode: () => this.settings.get().minigames,
       ring,
+      onChange: () => this.rig?.hardwareChanged(),
     });
+    const panel = new PowerPanel(root, {
+      rig: (p) => this.rig.setRig(p),
+      power: () => this.rig.press(),
+      stress: () => this.rig.runStress(),
+      click: () => this.audio.uiClick(),
+    });
+    this.rig = new RigController({ state: this.state, view: this.buildView, audio: this.audio, panel, toast: (t) => this.hud.toast(t), hints: () => this.settings.get().hints !== 'off' });
     this.crate = new CrateOverlay(root, (id) => this.takePart(id));
     this.registerInteractables(crateMesh);
 
@@ -400,6 +412,8 @@ export class Game {
     const canTarget = fpsActive || benchActive;
     const tool = this.toolId();
     this.build.sync(tool);
+    this.buildView.tick(dt);
+    this.rig.update(dt, this.mode === 'bench' && this.bench.active && this.overlay === 'none');
     let bh: Hover | null = null;
     if (canTarget) {
       this.cursor.set(inp.cursorX, inp.cursorY);
@@ -416,6 +430,7 @@ export class Game {
       this.buildView.hideGhost();
     }
     this.hover = bh;
+    this.build.followCursor(this.interaction.ray, bh);
     const cur = this.interaction.current;
     this.highlighter.set(bh ? bh.object : cur ? cur.object : null);
     const actions = canTarget ? this.interaction.availableActions(this.mode) : [];
@@ -435,7 +450,7 @@ export class Game {
     this.itemsView.update(dt);
     const held = this.carry.heldState;
     const kind = this.carry.heldKind;
-    this.hud.setCarryHint(held && kind ? `Q / LMB: place  \u00b7  R: rotate${kind.twoHanded ? '  \u00b7  two-handed, you move slowly' : ''}` : null);
+    this.hud.setCarryHint(this.build.heldCable ? 'Plug the cable into a matching socket  \u00b7  Q: drop it' : held && kind ? `Q / LMB: place  \u00b7  R: rotate${kind.twoHanded ? '  \u00b7  two-handed, you move slowly' : ''}` : null);
 
     // World
     this.updateDoor(dt);
@@ -468,7 +483,8 @@ export class Game {
     const k = this.input;
     const mode = this.mode;
     if (k.wasPressed('KeyR')) this.carry.rotate();
-    if (k.wasPressed('KeyQ') && this.carry.heldState) this.carry.tryPlace();
+    if (k.wasPressed('KeyQ') && this.build.dropCable()) this.hud.toast('Cable dropped');
+    else if (k.wasPressed('KeyQ') && this.carry.heldState) this.carry.tryPlace();
     if (k.wasPressed(KEY_CODES.LMB)) {
       if (mode === 'bench' && this.hover && this.build.press(this.hover)) {
         /* handled by the build logic */
@@ -575,6 +591,17 @@ export class Game {
     },
     machineState: (): SaveGame['build'] => this.state.build,
     crateOverlay: (): void => this.setOverlay('crate'),
+    autoCable: (): void => {
+      autoCable(this.state.build, this.state.parts);
+      this.build.invalidate();
+    },
+    setRig: (p: Partial<SaveGame['rig']>): void => this.rig.setRig(p),
+    pressPower: (): void => this.rig.press(),
+    bootInfo: (): { on: boolean; screen: string | undefined; qcode: string | undefined } => ({ on: this.rig.on, screen: this.rig.res?.screen, qcode: this.rig.res?.qcode }),
+    setFaults: (f: string[]): void => {
+      this.state.activeFaults = f;
+      this.rig.refresh();
+    },
     benchView: (dist: number, pitch: number, yaw: number): void => {
       this.bench.dist = dist;
       this.bench.pitch = pitch;

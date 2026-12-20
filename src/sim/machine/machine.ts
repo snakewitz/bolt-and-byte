@@ -2,11 +2,12 @@ import { BOARD_LAYOUTS, standoffId } from '../../data/boardLayouts';
 import { getPart } from '../../data/parts';
 import type { CoolerDef, CpuDef, GpuDef, PsuDef } from '../parts/types';
 import { checkMount } from './compat';
+import { pruneCables } from './ports';
 import { caseOf, defaultTight, fastenersFor, mountedDef, slotsFor, type Parts } from './layout';
 import type { CompatMessage, CompatResult, FastenerDef, MachineState } from './types';
 
 export function newMachine(): MachineState {
-  return { caseUid: null, mounts: {}, tight: {}, paste: null, quality: {}, damage: {} };
+  return { caseUid: null, mounts: {}, tight: {}, paste: null, quality: {}, damage: {}, cables: {} };
 }
 
 /** Install a case onto the bench (resets standoffs to the case's factory layout). */
@@ -18,6 +19,7 @@ export function installCase(m: MachineState, uid: string, parts: Parts): void {
   m.paste = null;
   m.quality = {};
   m.damage = {};
+  m.cables = {};
 }
 
 export function canRemoveCase(m: MachineState): { ok: boolean; reason?: string } {
@@ -30,6 +32,7 @@ export function removeCase(m: MachineState): string | null {
   m.caseUid = null;
   m.tight = {};
   m.paste = null;
+  m.cables = {};
   return uid;
 }
 
@@ -82,6 +85,7 @@ export function unmountPart(m: MachineState, parts: Parts, slotId: string): stri
     m.paste = null;
     delete m.damage['cpu'];
   }
+  pruneCables(m, parts);
   return uid;
 }
 

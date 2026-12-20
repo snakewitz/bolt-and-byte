@@ -8,9 +8,12 @@ import type { BenchMachine } from './benchMachine';
 import { cloneModel, disposeClone, mat } from './models/kit';
 import type { PartModels } from './models';
 import { partPose } from './partPose';
+import { CableView } from './cableView';
+import type { BootResult } from '../sim/boot/boot';
 
 export type Hit =
   | { kind: 'fastener'; id: string; dist: number }
+  | { kind: 'port'; id: string; dist: number }
   | { kind: 'slot'; id: string; dist: number }
   | { kind: 'part'; id: string; dist: number }
   | { kind: 'shell'; id: string; dist: number };
@@ -42,10 +45,21 @@ export class BuildView {
   private thumbProxies: THREE.Object3D[] = [];
   private raycaster = new THREE.Raycaster();
   private fastenerPos = new Map<string, FastenerDef>();
+  readonly cables = new CableView();
+  private rotors: THREE.Object3D[] = [];
+  private leds = new Map<string, THREE.Mesh>();
+  private qMat: THREE.MeshStandardMaterial | null = null;
+  private qCanvas = document.createElement('canvas');
+  private qTex = new THREE.CanvasTexture(this.qCanvas);
+  private power: { res: BootResult | null; on: boolean } = { res: null, on: false };
+  spin = false;
   private ring = new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.0012, 6, 20), new THREE.MeshBasicMaterial({ color: 0xffb347, depthTest: false }));
 
   constructor(private models: PartModels, private machine: BenchMachine) {
     this.group.add(this.content);
+    this.group.add(this.cables.group);
+    this.qCanvas.width = 64;
+    this.qCanvas.height = 32;
     this.ring.visible = false;
     this.ring.renderOrder = 20;
     this.group.add(this.ring);
@@ -57,7 +71,7 @@ export class BuildView {
   }
 
   /** Rebuild everything from the machine state (cheap: well under 150 objects). */
-  rebuild(m: MachineState, parts: Parts, tool: ToolId): void {
+  rebuild(m: MachineState, parts: Parts, tool: ToolId, heldCable: string | null = null): void {
     this.clear();
     const slots = slotsFor(m, parts);
     for (const s of slots) {
@@ -86,6 +100,8 @@ export class BuildView {
         this.slotProxies.push(p);
       }
     }
+    this.cables.rebuild(m, parts, heldCable, true);
+    this.collectPower();
     for (const f of fastenersFor(m, parts)) {
       if (f.requires && !m.mounts[f.requires]) continue;
       const tight = !!m.tight[f.id];
@@ -127,6 +143,8 @@ export class BuildView {
     this.fastenerProxies = [];
     this.thumbProxies = [];
     this.fastenerPos.clear();
+    this.rotors = [];
+    this.leds.clear();
   }
 
   /** Nearest thing under the ray. Fasteners win when they are about as close as anything else. */
@@ -134,10 +152,13 @@ export class BuildView {
     this.raycaster.ray.copy(ray);
     this.raycaster.far = 14;
     this.group.updateWorldMatrix(true, true);
-    const fast = this.raycaster.intersectObjects(panelClosed ? this.thumbProxies : this.fastenerProxies, false)[0];
+    const fast = this.raycaster.intersectObjects(panelClosed ? this.thumbProxies : [...this.fastenerProxies, ...this.cables.proxies], false)[0];
     const others = [...this.machine.shellMeshes, ...(panelClosed ? [] : [...this.partMeshes, ...this.slotProxies])];
     const o = this.raycaster.intersectObjects(others, false)[0];
-    if (fast && (!o || fast.distance <= o.distance + 0.07)) return { kind: 'fastener', id: fast.object.userData['fastenerId'] as string, dist: fast.distance };
+    if (fast && (!o || fast.distance <= o.distance + 0.07)) {
+      const pid = fast.object.userData['portId'] as string | undefined;
+      return pid ? { kind: 'port', id: pid, dist: fast.distance } : { kind: 'fastener', id: fast.object.userData['fastenerId'] as string, dist: fast.distance };
+    }
     if (!o) return null;
     const slotId = o.object.userData['slotId'] as string | undefined;
     if (slotId) return { kind: this.partRoots.has(slotId) ? 'part' : 'slot', id: slotId, dist: o.distance };
@@ -181,5 +202,58 @@ export class BuildView {
     if (this.ghost) this.group.remove(this.ghost);
     this.ghost = null;
     this.ghostKey = '';
+  }
+
+  /** Debug LEDs, Q-code display and fan rotors follow the boot result. */
+  setPower(res: BootResult | null, on: boolean): void {
+    this.power = { res, on };
+    this.applyPower();
+  }
+
+  private collectPower(): void {
+    for (const root of this.partRoots.values()) {
+      root.traverse((o) => {
+        if (o.name === 'rotor') this.rotors.push(o);
+        if (o.name.startsWith('led-')) this.leds.set(o.name.slice(4), o as THREE.Mesh);
+        if (o.name === 'qcode') {
+          this.qMat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
+          this.qMat.map = this.qTex;
+          this.qMat.emissiveMap = this.qTex;
+          this.qMat.emissive.setHex(0xff3a2a);
+          this.qMat.color.setHex(0xffffff);
+        }
+      });
+    }
+    this.applyPower();
+  }
+
+  private applyPower(): void {
+    const { res, on } = this.power;
+    const light = (name: string, color: number, v: boolean): void => {
+      const m = this.leds.get(name)?.material as THREE.MeshStandardMaterial | undefined;
+      if (!m) return;
+      m.emissive.setHex(v ? color : 0);
+      m.emissiveIntensity = 2;
+      m.color.setHex(v ? color : 0x2a2a2a);
+    };
+    light('cpu', 0xff2a2a, !!res && on && res.leds.cpu);
+    light('dram', 0xffb000, !!res && on && res.leds.dram);
+    light('vga', 0xffffff, !!res && on && res.leds.vga);
+    light('boot', 0xffa040, !!res && on && res.leds.boot);
+    light('standby', 0x30ff60, !!res && res.standby);
+    const g = this.qCanvas.getContext('2d')!;
+    g.fillStyle = '#100404';
+    g.fillRect(0, 0, 64, 32);
+    g.fillStyle = '#ff3a2a';
+    g.font = 'bold 24px monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(on && res ? res.qcode : '--', 32, 17);
+    this.qTex.needsUpdate = true;
+  }
+
+  tick(dt: number): void {
+    if (!this.spin) return;
+    for (const r of this.rotors) r.rotation.z += dt * 18;
   }
 }
