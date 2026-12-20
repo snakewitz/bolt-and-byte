@@ -33,7 +33,9 @@ export class PauseMenu {
     this.el.querySelector('.vtext')!.textContent = describeVersion();
     const vstatus = this.el.querySelector<HTMLElement>('.vstatus')!;
     const vreload = this.el.querySelector<HTMLButtonElement>('.vreload')!;
-    vreload.addEventListener('click', () => location.reload());
+    vreload.addEventListener('click', () => {
+      if (location.protocol !== 'bolt:') location.reload();
+    });
     // Automated test browsers skip the network check (keeps the smoke test independent of the website).
     if (navigator.webdriver) vstatus.textContent = '';
     else void checkLatest().then((r) => {
@@ -41,8 +43,10 @@ export class PauseMenu {
       else if (r.state === 'update') {
         vstatus.textContent = `\u2B06 newer version ${r.version} available`;
         vstatus.classList.add('new');
-        vreload.hidden = location.protocol === 'bolt:';
-        if (location.protocol === 'bolt:') vstatus.textContent += ' (play on the website or rebuild the app)';
+        if (location.protocol === 'bolt:') {
+          vreload.textContent = 'Open website';
+          vreload.onclick = () => window.open('https://snakewitz.github.io/bolt-and-byte/', '_blank');
+        }
       } else vstatus.textContent = '(could not check for updates)';
     });
     this.resumeBtn = this.el.querySelector('.resume')!;

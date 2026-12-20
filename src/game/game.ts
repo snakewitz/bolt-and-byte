@@ -72,7 +72,7 @@ const QUALITY: Record<Quality, { shadowMap: number; pixelRatioCap: number }> = {
 /** Minutes of game time per real second (1 real minute = 12 game minutes). */
 const GAME_MIN_PER_SEC = 0.2;
 const CENTER = new THREE.Vector2(0, 0);
-const BENCH_HINT = 'RMB drag: orbit  \u00b7  Wheel: zoom  \u00b7  LMB drag on PC: rotate  \u00b7  F: lay down  \u00b7  X: side panel  \u00b7  1-4: tools  \u00b7  hold LMB: screw  \u00b7  E: lift case  \u00b7  Space: back';
+const BENCH_HINT = 'RMB: orbit  \u00b7  Wheel: zoom  \u00b7  LMB drag: rotate PC  \u00b7  T: turn PC around  \u00b7  F: lay down  \u00b7  X: side panel  \u00b7  E/LMB: cables  \u00b7  hold LMB: screw  \u00b7  Space: back';
 
 export class Game {
   ready = false;
@@ -664,6 +664,12 @@ export class Game {
     }
   }
 
+  /** LMB also plugs/unplugs cables and takes items from the cable boxes (same as E). */
+  private cableTarget(): boolean {
+    const id = this.interaction.current?.id ?? '';
+    return (id.startsWith('port:') || id.startsWith('disp:')) && this.interaction.availableActions(this.mode).some((a) => a.key === 'E');
+  }
+
   private handleGameplayKeys(): void {
     const k = this.input;
     const mode = this.mode;
@@ -674,13 +680,15 @@ export class Game {
     if (k.wasPressed(KEY_CODES.LMB)) {
       if (mode === 'bench' && this.hover && this.build.press(this.hover)) {
         /* handled by the build logic */
-      } else if (this.carry.heldState) this.carry.tryPlace();
+      } else if (this.cableTarget()) this.interaction.trigger('E', mode);
+      else if (this.carry.heldState) this.carry.tryPlace();
       else this.interaction.trigger('LMB', mode);
     }
     if (k.wasPressed(KEY_CODES.E)) {
       if (mode === 'bench' && this.hover) this.build.secondary(this.hover);
       else this.interaction.trigger('E', mode);
     }
+    if (k.wasPressed('KeyT') && mode === 'bench') this.machine.turnAround();
     if (k.wasPressed('KeyX') && mode === 'bench') {
       if (!this.machine.caseDef) this.hud.toast('Put a case on the build spot first');
       else if (this.machine.togglePanel()) this.audio.clack(0.6);

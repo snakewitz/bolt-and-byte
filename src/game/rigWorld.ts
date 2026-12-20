@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ALL_ITEM_KINDS } from '../data/items';
 import { boardToCase, caseOf, slotsFor } from '../sim/machine/layout';
 import type { SaveGame } from '../sim/core/save';
-import { CABLE_LABEL, connect, getPort, strandedWires, wireAt, type CableKind, type StickKind } from '../sim/rig/wiring';
+import { CABLE_LABEL, CABLE_LENGTH, connect, getPort, strandedWires, wireAt, withinReach, type CableKind, type StickKind } from '../sim/rig/wiring';
 import type { AudioManager } from './audio';
 import type { BenchMachine } from './benchMachine';
 import type { CarryController } from './carry';
@@ -147,11 +147,12 @@ export class RigWorld {
   }
 
   // ---------- ports and cables ----------
-  private addPort(id: string, parent: THREE.Object3D, x: number, y: number, z: number, axis: 'z' | '-z', sizeHint = 0.034): void {
+  private addPort(id: string, parent: THREE.Object3D, x: number, y: number, z: number, axis: 'z' | '-z' | 'x', sizeHint = 0.045): void {
     const def = getPort(id)!;
-    const sign = axis === 'z' ? 1 : -1;
+    const sign = axis === '-z' ? -1 : 1;
     const g = new THREE.Group();
     g.position.set(x, y, z);
+    if (axis === 'x') g.rotation.y = Math.PI / 2;
     this.block(g, 0.022, 0.012, 0.01, 0, 0, 0, PORT_COLOR[def.kind], 0.5, 0.3).position.z = 0.003 * sign;
     this.block(g, 0.03, 0.02, 0.004, 0, 0, 0, 0x6c7078, 0.4, 0.6).position.z = 0;
     g.add(this.proxy(g, sizeHint, sizeHint * 0.8, 0.03, 0, 0, 0.012 * sign));
@@ -202,6 +203,11 @@ export class RigWorld {
     if (this.pending === id) {
       this.pending = null;
       toast('Cable end pulled out again');
+      return;
+    }
+    if (this.portWorld(this.pending, this.a) && this.portWorld(id, this.b) && !withinReach(kind, this.a.distanceTo(this.b))) {
+      this.d.audio.error();
+      toast(`That ${CABLE_LABEL[kind].toLowerCase()} is too short (${CABLE_LENGTH[kind]} m): move the parts closer together`);
       return;
     }
     const r = connect(state.wires, this.nextId('w'), kind, this.pending, id);
@@ -265,14 +271,14 @@ export class RigWorld {
     this.led.scale.set(0.008, 0.008, 0.004);
     this.led.position.set(0.23, panelY - 0.168, 0.0);
     g.add(this.led);
-    this.addPort('mon-ac', g, -0.07, 0.015, 0.078, 'z');
-    this.addPort('mon-hdmi', g, 0, 0.015, 0.078, 'z');
-    this.addPort('mon-dp', g, 0.07, 0.015, 0.078, 'z');
-    for (const [x, t] of [[-0.07, 'AC'], [0, 'HDMI'], [0.07, 'DP']] as const) {
-      const l = label(t, 0.04, 0.012);
-      l.position.set(x, 0.0035, 0.0785);
-      l.rotation.x = -Math.PI / 2 + 0.4;
-      l.position.y = 0.002;
+    // connection block on the right side of the stand (visible from the bench camera)
+    this.block(g, 0.05, 0.045, 0.17, 0.125, 0.0225, 0, 0x1b1d22, 0.5, 0.3);
+    const zs: [string, number, string][] = [['mon-ac', -0.055, 'AC'], ['mon-hdmi', 0, 'HDMI'], ['mon-dp', 0.055, 'DP']];
+    for (const [id, z, text] of zs) {
+      this.addPort(id, g, 0.15, 0.0225, z, 'x', 0.05);
+      const l = label(text, 0.045, 0.014);
+      l.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+      l.position.set(0.125, 0.0455, z);
       g.add(l);
     }
   }
@@ -491,17 +497,17 @@ export class RigWorld {
     }
     // rear: motherboard I/O
     if (state.build.mounts['mobo']) {
-      const io: [string, number][] = [['pc-usb-0', 10], ['pc-usb-1', 27], ['pc-usb-2', 44], ['pc-lan', 61], ['pc-hdmi-mobo', 78], ['pc-dp-mobo', 95]];
+      const io: [string, number][] = [['pc-usb-0', 6], ['pc-usb-1', 25], ['pc-usb-2', 44], ['pc-lan', 63], ['pc-hdmi-mobo', 82], ['pc-dp-mobo', 101]];
       for (const [id, v] of io) {
         const p = boardToCase(c, 'atx', { u: 0, v });
-        this.addPort(id, g, p[0] - 0.02, p[1], rear, '-z', 0.026);
+        this.addPort(id, g, p[0] - 0.02, p[1], rear, '-z', 0.036);
       }
     }
     // rear: graphics card outputs
     const gpuSlot = slot('pcie-0');
     if (gpuSlot && state.build.mounts['pcie-0']) {
-      this.addPort('pc-hdmi-gpu', g, gpuSlot.pos[0], gpuSlot.pos[1] + 0.03, rear, '-z', 0.026);
-      this.addPort('pc-dp-gpu', g, gpuSlot.pos[0], gpuSlot.pos[1] - 0.003, rear, '-z', 0.026);
+      this.addPort('pc-hdmi-gpu', g, gpuSlot.pos[0], gpuSlot.pos[1] + 0.03, rear, '-z', 0.032);
+      this.addPort('pc-dp-gpu', g, gpuSlot.pos[0], gpuSlot.pos[1] - 0.003, rear, '-z', 0.032);
     }
     void w;
     // cables that lost their port (part removed) are pulled out
@@ -584,14 +590,20 @@ export class RigWorld {
   private drawWires(): void {
     const { wires } = this.d.state;
     const alive = new Set<string>();
+    const stretched: string[] = [];
     for (const w of wires) {
       if (!this.portWorld(w.a, this.a) || !this.portWorld(w.b, this.b)) continue;
+      const dist0 = this.a.distanceTo(this.b);
+      if (!withinReach(w.kind, dist0)) {
+        stretched.push(w.id);
+        continue;
+      }
       alive.add(w.id);
       const key = `${this.a.x.toFixed(3)},${this.a.y.toFixed(3)},${this.a.z.toFixed(3)}|${this.b.x.toFixed(3)},${this.b.y.toFixed(3)},${this.b.z.toFixed(3)}`;
       const cur = this.wireMeshes.get(w.id);
       if (cur && cur.key === key) continue;
       const dist = this.a.distanceTo(this.b);
-      const sag = Math.min(0.25, 0.12 + dist * 0.15);
+      const sag = Math.min(0.3, 0.04 + Math.max(0, CABLE_LENGTH[w.kind] - dist) * 0.12);
       const mid = this.a.clone().lerp(this.b, 0.5);
       mid.y = Math.max(BENCH_Y + 0.012, Math.min(this.a.y, this.b.y) - sag);
       const lo = (t: number): THREE.Vector3 => {
@@ -611,6 +623,12 @@ export class RigWorld {
         this.root.add(mesh);
         this.wireMeshes.set(w.id, { mesh, key });
       }
+    }
+    if (stretched.length) {
+      this.d.state.wires = this.d.state.wires.filter((x) => !stretched.includes(x.id));
+      this.d.toast('A cable was pulled tight and came out of its port');
+      this.d.audio.clack(0.2);
+      this.d.rig.syncWiring();
     }
     for (const [id, e] of [...this.wireMeshes]) {
       if (alive.has(id)) continue;

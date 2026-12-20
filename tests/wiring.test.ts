@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RIG_DEFAULT } from '../src/sim/boot/boot';
-import { MONITOR_DEFAULT, connect, deriveRig, strandedWires, wireAt, type Wire } from '../src/sim/rig/wiring';
+import { CABLE_LENGTH, MONITOR_DEFAULT, connect, withinReach, deriveRig, strandedWires, wireAt, type Wire } from '../src/sim/rig/wiring';
 
 const w = (id: string, kind: Wire['kind'], a: string, b: string): Wire => {
   const r = connect([], id, kind, a, b);
@@ -40,6 +40,14 @@ describe('wiring', () => {
     const wires = [w('1', 'hdmi', 'pc-hdmi-gpu', 'mon-hdmi'), w('2', 'power', 'strip-0', 'mon-ac')];
     expect(strandedWires(wires, new Set(['pc-hdmi-gpu']))).toEqual([]);
     expect(strandedWires(wires, new Set()).map((x) => x.id)).toEqual(['1']);
+  });
+});
+
+describe('cable length', () => {
+  it('limits how far apart the ends may be', () => {
+    expect(withinReach('hdmi', 1.0)).toBe(true);
+    expect(withinReach('hdmi', CABLE_LENGTH.hdmi + 0.01)).toBe(false);
+    expect(CABLE_LENGTH.lan).toBeGreaterThan(CABLE_LENGTH.usb);
   });
 });
 

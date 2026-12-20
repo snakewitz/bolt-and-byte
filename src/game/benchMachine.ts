@@ -105,10 +105,26 @@ export class BenchMachine {
 
   rotateBy(dx: number): void {
     this.state.yaw += dx;
+    this.spinTo = null;
+  }
+
+  private spinTo: number | null = null;
+
+  /** Smoothly turn the PC half a turn (front <-> rear). */
+  turnAround(): void {
+    if (!this.caseDef) return;
+    this.spinTo = (Math.round(this.state.yaw / Math.PI) + 1) * Math.PI;
   }
 
   update(dt: number): void {
     const k = 1 - Math.exp(-9 * dt);
+    if (this.spinTo !== null) {
+      this.state.yaw += (this.spinTo - this.state.yaw) * k;
+      if (Math.abs(this.spinTo - this.state.yaw) < 0.002) {
+        this.state.yaw = this.spinTo;
+        this.spinTo = null;
+      }
+    }
     this.lay += ((this.state.laid ? 1 : 0) - this.lay) * k;
     this.panelT += ((this.state.panelOff ? 1 : 0) - this.panelT) * k;
     if (Math.abs(this.lay - (this.state.laid ? 1 : 0)) < 0.001) this.lay = this.state.laid ? 1 : 0;

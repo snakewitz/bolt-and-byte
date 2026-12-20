@@ -83,7 +83,8 @@
 - Monitor: E on the screen opens the full-screen PC app (only if powered and on). The full-screen app no longer has a power button.
 - Version display in the pause menu (`src/version.ts`): "v0.12.0 · build <sha> · date" plus a check against `version.json` on the website ("newest version" / "newer version available" + Reload). `vite.config.ts` emits `version.json`; bump `version` in `package.json` and `app/package.json` for each release.
 - Test hooks: `testApi.act(id)`, `rotateMachine`, `rigInfo`; smoke test wires a PC through the real interactions and takes a rear screenshot (`3b-rear-cabled.png`).
-- Known limits: the monitor's ports are on its stand base (front), cables are simple sagging tubes (no collisions/untangling), port hit boxes are small on the case rear (rotate the PC with LMB drag, F lays it down), keyboard/mouse need a USB cable each, LMB does not plug (use E), no cable-length limit.
+- Follow-up in the same version: monitor ports moved to a connection block on the stand's right side, cable lengths (power 1.8 m, HDMI/DP 1.5 m, LAN 3 m, USB 1.2 m; too short = refused, over-stretched = pulled out, slack makes the cable sag), LMB works like E on ports and cable boxes, bigger case ports, T turns the PC around smoothly, app shows "Open website" instead of Reload.
+- Known limits: cables do not collide with objects or tangle, keyboard/mouse each need a USB cable (by design).
 
 ## RESUME HERE (for the next session)
 - All planned phases (P0-P11) are done. Next: the user's playtest feedback (paste as "Feedback from playtest: ..."), then polish/bugfixes. Open candidates: BIOS flash minigame, new part categories (Wi-Fi/sound cards, optical drives, RGB), contact shadows/visual polish, real 60 fps measurement on the user's PC (F3), console devices as real jobs.

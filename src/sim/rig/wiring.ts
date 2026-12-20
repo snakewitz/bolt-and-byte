@@ -15,6 +15,10 @@ export interface PortDef {
 
 export const CABLE_LABEL: Record<CableKind, string> = { power: 'Power cable', hdmi: 'HDMI cable', dp: 'DisplayPort cable', lan: 'LAN cable', usb: 'USB cable' };
 
+/** Cable lengths in meters: a cable can not be plugged (or stay plugged) when its ends are further apart. */
+export const CABLE_LENGTH: Record<CableKind, number> = { power: 1.8, hdmi: 1.5, dp: 1.5, lan: 3, usb: 1.2 };
+export const withinReach = (kind: CableKind, distance: number): boolean => distance <= CABLE_LENGTH[kind];
+
 /** Every port that can exist in the shop. The PC ports only exist while the matching part is installed. */
 export const PORTS: readonly PortDef[] = [
   { id: 'strip-0', label: 'Power strip socket 1', kind: 'power', role: 'outlet' },
