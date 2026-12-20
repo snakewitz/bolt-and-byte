@@ -1,0 +1,293 @@
+import * as THREE from 'three';
+import { Rng } from '../sim/core/rng';
+import { isShopOpen, MINUTES_PER_DAY, minuteOfDay, OPEN_MINUTE } from '../sim/core/time';
+import type { SaveGame } from '../sim/core/save';
+import { DIAGNOSIS_FEE, evaluateQuote, generateJob, isRepaired, level, quoteTotal, settle, type Job, type Quote } from '../sim/jobs/jobs';
+import { newMachine } from '../sim/machine/machine';
+import type { CustomerDialog } from '../ui/customerDialog';
+import type { AudioManager } from './audio';
+import type { CarryController } from './carry';
+import type { InteractionSystem } from './interaction';
+
+export interface JobDeps {
+  state: SaveGame;
+  rng: Rng;
+  scene: THREE.Scene;
+  interaction: InteractionSystem;
+  carry: CarryController;
+  dialog: CustomerDialog;
+  audio: AudioManager;
+  toast: (t: string) => void;
+  /** Rebuild the bench after the machine was replaced. */
+  reloadBench: () => void;
+  /** Tell the game a dialog opened/closed (frees the mouse). */
+  dialogOpen: (open: boolean) => void;
+}
+
+const DOOR = new THREE.Vector2(2.5, 3.1);
+const COUNTER_SPOT = new THREE.Vector2(-1.5, 1.75);
+const SPEED = 1.5;
+
+type NpcMode = 'entering' | 'waiting' | 'leaving';
+
+/** Customers: arrivals, the walking NPC, the offer / pickup dialogs, quotes, payout. Rules live in sim/jobs. */
+export class JobController {
+  private npc: THREE.Group | null = null;
+  private npcMode: NpcMode = 'waiting';
+
+  constructor(private d: JobDeps) {
+    const s = d.state;
+    // Restore the visible customer after loading a save.
+    if (s.job && (s.job.state === 'offered' || (s.job.state === 'waiting-pickup' && s.job.returnAt !== null && s.gameMinutes >= s.job.returnAt))) this.spawnNpc(s.job, COUNTER_SPOT.x, COUNTER_SPOT.y, 'waiting');
+  }
+
+  private nextUid = (): string => `p${this.d.state.nextId++}`;
+
+  /** True while a customer stands at the counter waiting to be talked to. */
+  get waiting(): boolean {
+    return !!this.npc && this.npcMode === 'waiting';
+  }
+
+  stats(): { xp: number; level: number; rating: number | null; done: number } {
+    const s = this.d.state;
+    const r = s.ratings.slice(-10);
+    return { xp: s.xp, level: level(s.xp), rating: r.length ? r.reduce((a, b) => a + b, 0) / r.length : null, done: s.jobsDone };
+  }
+
+  // ---- customer figure ---------------------------------------------------
+
+  private spawnNpc(job: Job, x: number, z: number, mode: NpcMode): void {
+    this.removeNpc();
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.9, 4, 10), new THREE.MeshStandardMaterial({ color: job.customer.color, roughness: 0.8 }));
+    body.position.y = 0.8;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshStandardMaterial({ color: 0xe0b896, roughness: 0.8 }));
+    head.position.y = 1.62;
+    body.castShadow = head.castShadow = true;
+    g.add(body, head);
+    g.position.set(x, 0, z);
+    this.d.scene.add(g);
+    this.npc = g;
+    this.npcMode = mode;
+    if (mode === 'waiting') this.registerTalk();
+  }
+
+  private registerTalk(): void {
+    if (!this.npc) return;
+    this.d.interaction.register({
+      id: 'customer',
+      name: this.d.state.job ? this.d.state.job.customer.name : 'Customer',
+      object: this.npc,
+      range: 3.2,
+      modes: ['fps'],
+      actions: [{ key: 'E', label: 'Talk', modes: ['fps'], run: () => this.talk() }],
+    });
+  }
+
+  private removeNpc(): void {
+    if (!this.npc) return;
+    this.d.interaction.unregister('customer');
+    this.d.scene.remove(this.npc);
+    this.npc.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) {
+        m.geometry.dispose();
+        (m.material as THREE.Material).dispose();
+      }
+    });
+    this.npc = null;
+  }
+
+  private leave(): void {
+    if (!this.npc) return;
+    this.d.interaction.unregister('customer');
+    this.npcMode = 'leaving';
+  }
+
+  private walk(dt: number, tx: number, tz: number): boolean {
+    const n = this.npc!;
+    const dx = tx - n.position.x;
+    const dz = tz - n.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.05) return true;
+    const step = Math.min(dist, SPEED * dt);
+    n.position.x += (dx / dist) * step;
+    n.position.z += (dz / dist) * step;
+    n.rotation.y = Math.atan2(dx, dz);
+    n.position.y = Math.abs(Math.sin(performance.now() / 160)) * 0.03;
+    return step >= dist;
+  }
+
+  // ---- per-frame ----------------------------------------------------------
+
+  update(dt: number): void {
+    const s = this.d.state;
+    if (this.npc) {
+      if (this.npcMode === 'entering' && this.walk(dt, COUNTER_SPOT.x, COUNTER_SPOT.y)) {
+        this.npcMode = 'waiting';
+        this.npc.rotation.y = Math.PI;
+        this.npc.position.y = 0;
+        this.registerTalk();
+        this.d.audio.bell();
+      } else if (this.npcMode === 'leaving' && this.walk(dt, DOOR.x, DOOR.y)) this.removeNpc();
+    }
+    if (this.npc) return;
+    const job = s.job;
+    if (!job) {
+      if (isShopOpen(s.gameMinutes) && s.gameMinutes >= s.nextArrival) this.arrive();
+    } else if (job.state === 'waiting-pickup' && job.returnAt !== null && s.gameMinutes >= job.returnAt) {
+      this.spawnNpc(job, DOOR.x, DOOR.y, 'entering');
+      this.d.audio.bell();
+      this.d.toast(`${job.customer.name} is back to pick up the PC`);
+    }
+  }
+
+  private arrive(): void {
+    const s = this.d.state;
+    const tier = Math.min(3, level(s.xp));
+    const g = generateJob(this.d.rng, tier, this.nextUid, s.gameMinutes, ++s.jobNo);
+    s.job = g.job;
+    s.offer = { machine: g.machine, parts: g.parts };
+    this.spawnNpc(g.job, DOOR.x, DOOR.y, 'entering');
+    this.d.audio.bell();
+    this.d.toast(`${g.job.customer.name} walks into the shop`);
+  }
+
+  // ---- dialogs ------------------------------------------------------------
+
+  /** E on the waiting customer. */
+  talk(): void {
+    const s = this.d.state;
+    const job = s.job;
+    if (!job) return;
+    this.d.dialogOpen(true);
+    const dlg = this.d.dialog;
+    const c = job.customer;
+    if (job.state === 'offered') {
+      dlg.show(c.name, c.color, `${job.symptom} Can you take a look?`, [
+        { label: 'Accept job', run: () => this.accept() },
+        { label: 'Decline', run: () => this.decline() },
+      ], `Diagnosis fee $${DIAGNOSIS_FEE}. Your workbench must be empty so the PC fits.`);
+    } else if (job.state === 'waiting-pickup') {
+      const repaired = this.repaired();
+      const st = settle(job, repaired, (s.gameMinutes - job.startedAt) / 60);
+      dlg.show(c.name, c.color, st.text, [{ label: `Collect $${st.pay + st.tip}`, run: () => this.collect(repaired) }], repaired ? `Rating ${st.rating}/5${st.tip ? ` \u00b7 tip $${st.tip}` : ''} \u00b7 +${st.xp} XP` : `Rating ${st.rating}/5 \u00b7 +${st.xp} XP`);
+    }
+  }
+
+  private hideDlg(): void {
+    this.d.dialog.hide();
+    this.d.dialogOpen(false);
+  }
+
+  /** Escape / click-away closes the dialog without choosing. */
+  cancelDialog(): void {
+    this.hideDlg();
+  }
+
+  private repaired(): boolean {
+    const s = this.d.state;
+    return !!s.build.caseUid && isRepaired(s.build, s.parts);
+  }
+
+  private accept(): void {
+    const s = this.d.state;
+    const job = s.job;
+    const offer = s.offer;
+    if (!job || !offer) return;
+    if (s.build.caseUid) {
+      this.hideDlg();
+      this.d.toast('Clear your workbench first (take the case off the bench), then talk to the customer again');
+      return;
+    }
+    Object.assign(s.parts, offer.parts);
+    s.build = offer.machine;
+    s.offer = null;
+    job.state = 'diagnosing';
+    this.d.reloadBench();
+    this.hideDlg();
+    this.leave();
+    this.d.toast("The customer's PC is on your workbench. Open the tablet (Tab) for the ticket.");
+  }
+
+  private decline(): void {
+    const s = this.d.state;
+    s.job = null;
+    s.offer = null;
+    s.nextArrival = s.gameMinutes + this.d.rng.int(20, 40);
+    this.hideDlg();
+    this.leave();
+  }
+
+  private collect(repaired: boolean): void {
+    const s = this.d.state;
+    const job = s.job;
+    if (!job) return;
+    const st = settle(job, repaired, (s.gameMinutes - job.startedAt) / 60);
+    const before = level(s.xp);
+    s.money += st.pay + st.tip;
+    s.xp += st.xp;
+    s.ratings.push(st.rating);
+    s.jobsDone++;
+    this.d.toast(`Paid $${st.pay + st.tip}  \u00b7  +${st.xp} XP`);
+    if (level(s.xp) > before) this.d.toast(`Level up! You are now level ${level(s.xp)}`);
+    this.finish(job);
+    this.hideDlg();
+    this.leave();
+  }
+
+  /** The customer takes their PC (and everything that belonged to it) away. */
+  private finish(job: Job): void {
+    const s = this.d.state;
+    const drop = new Set<string>(job.uids);
+    if (s.build.caseUid) drop.add(s.build.caseUid);
+    for (const uid of Object.values(s.build.mounts)) drop.add(uid);
+    for (const uid of drop) {
+      if (s.items.some((i) => i.id === uid)) this.d.carry.removeItem(uid);
+      delete s.parts[uid];
+    }
+    s.build = newMachine();
+    this.d.reloadBench();
+    s.job = null;
+    s.nextArrival = s.gameMinutes + this.d.rng.int(20, 40);
+  }
+
+  // ---- tablet actions -------------------------------------------------------
+
+  sendQuote(q: Quote): string {
+    const job = this.d.state.job;
+    if (!job || job.state !== 'diagnosing') return 'There is nothing to quote right now.';
+    const r = evaluateQuote(job, q);
+    if (!r.accept) return `${job.customer.name}: ${r.text}`;
+    job.quote = q;
+    job.state = 'repairing';
+    return `${job.customer.name}: ${r.text} (total $${quoteTotal(q)})`;
+  }
+
+  notify(): string {
+    const s = this.d.state;
+    const job = s.job;
+    if (!job || job.state !== 'repairing') return 'Nothing to notify.';
+    job.state = 'waiting-pickup';
+    job.returnAt = s.gameMinutes + 30;
+    return `${job.customer.name} will be back in about 30 minutes.`;
+  }
+
+  skip(): string {
+    const s = this.d.state;
+    const job = s.job;
+    if (job?.state === 'waiting-pickup' && job.returnAt !== null) {
+      s.gameMinutes = Math.max(s.gameMinutes, job.returnAt);
+      return 'Time passes...';
+    }
+    if (!job) {
+      let t = Math.max(s.gameMinutes, s.nextArrival);
+      if (!isShopOpen(t)) t = t - minuteOfDay(t) + (minuteOfDay(t) >= OPEN_MINUTE ? MINUTES_PER_DAY : 0) + OPEN_MINUTE;
+      s.gameMinutes = t;
+      return 'Time passes...';
+    }
+    if (job.state === 'offered') return 'A customer is waiting at the counter.';
+    s.gameMinutes += 30;
+    return '30 minutes pass...';
+  }
+}

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { getPart } from '../data/parts';
 import { fastenersFor, slotsFor, type Parts } from '../sim/machine/layout';
-import type { FastenerDef, MachineState, SlotDef, ToolId } from '../sim/machine/types';
+import type { FastenerDef, MachineState, SlotDef, HotbarTool } from '../sim/machine/types';
 import type { PartDef } from '../sim/parts/types';
 import { MACHINE } from '../sim/world/bench';
 import type { BenchMachine } from './benchMachine';
@@ -71,7 +71,7 @@ export class BuildView {
   }
 
   /** Rebuild everything from the machine state (cheap: well under 150 objects). */
-  rebuild(m: MachineState, parts: Parts, tool: ToolId, heldCable: string | null = null): void {
+  rebuild(m: MachineState, parts: Parts, tool: HotbarTool, heldCable: string | null = null): void {
     this.clear();
     const slots = slotsFor(m, parts);
     for (const s of slots) {

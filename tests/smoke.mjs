@@ -108,7 +108,30 @@ try {
   await api('overlay', 'none');
   await api('instant', false);
 
-  await api('leaveBench').catch(() => undefined);
+  // customer job: arrival -> accept -> quote -> repair -> notify -> pickup -> payout
+  await api('leaveBench');
+  await api('clearBench');
+  await api('setTime', 10 * 60);
+  await api('teleport', -1.5, 2.6, 0, -0.1);
+  await api('forceArrival');
+  await page.waitForFunction(() => window.__game.game.testApi.jobInfo().waiting, null, { timeout: 20000 });
+  await api('talk');
+  await shot('7-customer');
+  await page.click('.cust-btns button');
+  let ji = await api('jobInfo');
+  check(ji.state === 'diagnosing' && ji.caseOnBench, `job accepted and PC on the bench (${JSON.stringify(ji)})`);
+  check((await api('quote', 25, 40, 30)).includes('total'), 'a fair quote is accepted');
+  await api('repairJob');
+  await api('notifyJob');
+  await api('skipTime');
+  await page.waitForFunction(() => window.__game.game.testApi.jobInfo().waiting, null, { timeout: 20000 });
+  const money0 = (await api('jobInfo')).money;
+  await api('talk');
+  await shot('8-pickup');
+  await page.click('.cust-btns button');
+  ji = await api('jobInfo');
+  check(ji.state === null && !ji.caseOnBench && ji.money > money0 && ji.xp > 0, `repaired job pays out (${JSON.stringify(ji)})`);
+
   await api('setTime', 23 * 60);
   await api('teleport', 0.2, 0.2, 0, -0.1);
   await shot('4-night');

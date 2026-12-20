@@ -108,6 +108,7 @@ export function canPlug(m: MachineState, parts: Parts, srcId: string, dstId: str
 
 export function plug(m: MachineState, srcId: string, dstId: string): void {
   m.cables[srcId] = dstId;
+  if (srcId === 'case:fp') delete m.damage['fp'];
 }
 
 export function unplug(m: MachineState, srcId: string): void {

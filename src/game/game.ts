@@ -7,8 +7,10 @@ import { EventBus } from '../sim/core/events';
 import { Rng } from '../sim/core/rng';
 import { loadFromSlot, newGame, saveToSlot, type SaveGame } from '../sim/core/save';
 import { buildReport, panelLocked, setFastener as simSetFastener } from '../sim/machine/machine';
-import type { ToolId } from '../sim/machine/types';
+import type { HotbarTool } from '../sim/machine/types';
 import { newPartInstance } from '../sim/parts/instance';
+import { repairFault } from '../sim/jobs/jobs';
+import { newMachine } from '../sim/machine/machine';
 import { machineAabb, panelAabb } from '../sim/world/bench';
 import type { Aabb } from '../sim/world/placement';
 import { SettingsStore, type Quality, type Settings } from '../settings';
@@ -19,6 +21,7 @@ import { CrateOverlay } from '../ui/crate';
 import { Minigames } from '../ui/minigames';
 import { PauseMenu } from '../ui/pause';
 import { PowerPanel } from '../ui/powerPanel';
+import { CustomerDialog } from '../ui/customerDialog';
 import { Tablet } from '../ui/tablet';
 import { AudioManager } from './audio';
 import { BenchMachine } from './benchMachine';
@@ -33,6 +36,7 @@ import { applyDaylight } from './daynight';
 import { Highlighter } from './highlight';
 import { Input } from './input';
 import { InteractionSystem, KEY_CODES, type Mode } from './interaction';
+import { JobController } from './jobController';
 import { ItemsView } from './itemsView';
 import { GameLoop } from './loop';
 import { PlayerController } from './player';
@@ -43,7 +47,7 @@ export interface GameEvents {
   interact: { id: string };
 }
 
-type Overlay = 'none' | 'pause' | 'tablet' | 'crate';
+type Overlay = 'none' | 'pause' | 'tablet' | 'crate' | 'dialog';
 
 const QUALITY: Record<Quality, { shadowMap: number; pixelRatioCap: number }> = {
   low: { shadowMap: 1024, pixelRatioCap: 1 },
@@ -87,6 +91,7 @@ export class Game {
   private build!: BuildController;
   private crate!: CrateOverlay;
   private rig!: RigController;
+  private jobs!: JobController;
   private hover: Hover | null = null;
   private bench = new BenchController();
   private autosaveTimer = 0;
@@ -132,7 +137,15 @@ export class Game {
       this.audio.uiClick();
     });
     this.hotbar.select(this.state.toolIndex, true);
-    this.tablet = new Tablet(root, () => this.state.notes, (t) => (this.state.notes = t), () => this.audio.uiClick(), () => this.buildLines());
+    const dialog = new CustomerDialog(root);
+    this.tablet = new Tablet(root, () => this.state.notes, (t) => (this.state.notes = t), () => this.audio.uiClick(), () => this.buildLines(), {
+      job: () => this.state.job,
+      stats: () => this.jobs.stats(),
+      sendQuote: (q) => this.jobs.sendQuote(q),
+      notify: () => this.jobs.notify(),
+      skip: () => this.jobs.skip(),
+      hints: () => this.settings.get().hints,
+    });
     this.pause = new PauseMenu(root, this.settings, {
       onResume: () => {
         this.audio.init();
@@ -204,6 +217,21 @@ export class Game {
     });
     this.rig = new RigController({ state: this.state, view: this.buildView, audio: this.audio, panel, toast: (t) => this.hud.toast(t), hints: () => this.settings.get().hints !== 'off' });
     this.crate = new CrateOverlay(root, (id) => this.takePart(id));
+    this.jobs = new JobController({
+      state: this.state,
+      rng: this.rng,
+      scene: this.scene,
+      interaction: this.interaction,
+      carry: this.carry,
+      dialog,
+      audio: this.audio,
+      toast: (t) => this.hud.toast(t),
+      reloadBench: () => {
+        this.build.reload();
+        this.rig.hardwareChanged();
+      },
+      dialogOpen: (open) => this.setOverlay(open ? 'dialog' : 'none'),
+    });
     this.registerInteractables(crateMesh);
 
     this.settings.subscribe((s) => this.applySettings(s));
@@ -241,8 +269,8 @@ export class Game {
     return b;
   }
 
-  private toolId(): ToolId {
-    return (TOOLS[this.hotbar.selected]?.id ?? 'hand') as ToolId;
+  private toolId(): HotbarTool {
+    return (TOOLS[this.hotbar.selected]?.id ?? 'hand') as HotbarTool;
   }
 
   private buildLines(): { level: 'ok' | 'issue' | 'blocked'; text: string }[] {
@@ -363,6 +391,7 @@ export class Game {
     if (k.wasPressed('F3')) this.debug.toggle();
     if (k.wasPressed('Escape')) {
       if (this.overlay === 'pause' && this.started) this.setOverlay('none');
+      else if (this.overlay === 'dialog') this.jobs.cancelDialog();
       else if (this.overlay === 'tablet' || this.overlay === 'crate') this.setOverlay('none');
       else if (this.overlay === 'none' && this.mode === 'bench') this.setOverlay('pause');
     }
@@ -378,6 +407,7 @@ export class Game {
   private fixedUpdate(dt: number): void {
     if (this.overlay === 'pause') return;
     this.state.gameMinutes += dt * GAME_MIN_PER_SEC;
+    this.jobs?.update(dt);
   }
 
   private frame(dt: number): void {
@@ -606,6 +636,27 @@ export class Game {
       this.bench.dist = dist;
       this.bench.pitch = pitch;
       this.bench.yaw = yaw;
+    },
+    clearBench: (): void => {
+      const m = this.state.build;
+      for (const uid of [...Object.values(m.mounts), ...(m.caseUid ? [m.caseUid] : [])]) delete this.state.parts[uid];
+      this.state.build = newMachine();
+      this.build.reload();
+      this.rig.hardwareChanged();
+    },
+    jobInfo: (): { state: string | null; waiting: boolean; money: number; xp: number; caseOnBench: boolean; faults: string[] } => ({ state: this.state.job?.state ?? null, waiting: this.jobs.waiting, money: this.state.money, xp: this.state.xp, caseOnBench: !!this.state.build.caseUid, faults: this.state.job?.faults ?? [] }),
+    forceArrival: (): void => {
+      this.state.nextArrival = 0;
+    },
+    talk: (): void => this.jobs.talk(),
+    quote: (d: number, l: number, p: number): string => this.jobs.sendQuote({ diagnosis: d, labor: l, parts: p }),
+    notifyJob: (): string => this.jobs.notify(),
+    skipTime: (): string => this.jobs.skip(),
+    repairJob: (): void => {
+      const job = this.state.job;
+      if (!job) return;
+      for (const f of job.faults) repairFault(f, this.state.build, this.state.parts, () => `p${this.state.nextId++}`);
+      this.build.invalidate();
     },
     discardHeld: (): void => {
       if (this.state.heldId) this.carry.removeItem(this.state.heldId);

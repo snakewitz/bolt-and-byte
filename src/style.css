@@ -103,3 +103,17 @@ canvas { display: block; width: 100%; height: 100%; }
 .pc-ctrl button:disabled { opacity: .4; cursor: default; }
 .pc-ctrl select { background: #1b1f27; color: #ddd; border: 1px solid #333; border-radius: 4px; padding: 3px; }
 .pc-hint { color: #ffb347; font-size: 12px; }
+
+/* ---- customers + jobs ---- */
+.cust-dlg { position: fixed; inset: 0; display: grid; place-items: end center; padding-bottom: 12vh; background: rgba(5,6,8,.35); z-index: 16; }
+.cust-dlg[hidden] { display: none; }
+.cust-box { width: min(520px, 92vw); background: #14171d; border: 2px solid #ffb347; border-radius: 12px; padding: 14px 18px; }
+.cust-head { display: flex; gap: 8px; align-items: center; color: #ffb347; }
+.cust-dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+.cust-box p { margin: 8px 0; font-size: 17px; }
+.cust-btns { display: flex; gap: 8px; margin-top: 10px; }
+.cust-btns button, .job-card button { padding: 7px 16px; border: 0; border-radius: 6px; background: #ffb347; color: #1b1d23; font-size: 15px; cursor: pointer; margin: 6px 6px 0 0; }
+.cust-btns button:disabled, .job-card button:disabled { opacity: .4; cursor: default; }
+.job-card { background: #1b1f27; border-radius: 8px; padding: 10px 12px; margin: 10px 0; font-size: 14px; }
+.job-card input[type=number] { width: 64px; background: #0d0f13; color: #eee; border: 1px solid #333; border-radius: 4px; padding: 3px; }
+.job-card button.sec { background: #2b303a; color: #ddd; }

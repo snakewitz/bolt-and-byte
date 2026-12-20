@@ -145,6 +145,8 @@ export interface PartInstance {
   /** 0..1 */
   condition: number;
   dust: number;
+  /** Hidden defect id (see data/faults.ts), if any. */
+  fault?: string;
   serial: string;
   origin: 'new' | 'used' | 'customer';
   /** Remaining uses for consumables (thermal paste). */

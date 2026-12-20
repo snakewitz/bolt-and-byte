@@ -19,6 +19,8 @@ export interface SlotDef {
 }
 
 export type ToolId = 'hand' | 'ph1' | 'ph2' | 'hex';
+/** Everything on the hotbar (screwdrivers plus diagnostic tools). */
+export type HotbarTool = ToolId | 'air' | 'psutester' | 'esd' | 'loupe' | 'multimeter';
 export type FastenerType = 'standoff' | 'mobo' | 'psu' | 'bracket' | 'm2' | 'drive' | 'fan' | 'thumb';
 
 export interface FastenerDef {

@@ -1,13 +1,14 @@
 /** Save-game schema + (de)serialization. The whole game state must stay plain JSON. */
 import { initialItems } from '../../data/shopLayout';
 import { RIG_DEFAULT, type Rig } from '../boot/boot';
+import type { Job } from '../jobs/jobs';
 import { newMachine } from '../machine/machine';
 import type { FastenerType, MachineState } from '../machine/types';
 import type { PartInstance } from '../parts/types';
 import { BENCH_DEFAULT, type BenchState } from '../world/bench';
 import type { ItemState } from '../world/placement';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export const SCREW_BIN_DEFAULT: Record<FastenerType, number> = { standoff: 12, mobo: 30, psu: 30, bracket: 20, m2: 10, drive: 30, fan: 30, thumb: 6 };
 
@@ -38,7 +39,17 @@ export interface SaveGame {
   nextId: number;
   toolIndex: number;
   notes: string;
-  /** Placeholder for later phases (jobs, machines...). */
+  /** The customer job in progress (null = none). */
+  job: Job | null;
+  /** The customer's PC while the job is only offered (moved to the bench on accept). */
+  offer: { machine: MachineState; parts: Record<string, PartInstance> } | null;
+  jobNo: number;
+  xp: number;
+  ratings: number[];
+  jobsDone: number;
+  /** Game minute when the next customer may walk in. */
+  nextArrival: number;
+  /** Placeholder for later phases. */
   world: Record<string, unknown>;
 }
 
@@ -62,6 +73,13 @@ export function newGame(seed: number): SaveGame {
     nextId: 1,
     toolIndex: 0,
     notes: '',
+    job: null,
+    offer: null,
+    jobNo: 0,
+    xp: 0,
+    ratings: [],
+    jobsDone: 0,
+    nextArrival: 9 * 60 + 5,
     world: {},
   };
 }
@@ -85,6 +103,7 @@ export function deserialize(json: string): SaveGame {
   if (!Array.isArray(merged.activeFaults)) merged.activeFaults = [];
   merged.screwBin = { ...SCREW_BIN_DEFAULT, ...(o['screwBin'] as Partial<SaveGame['screwBin']> | undefined) };
   merged.build = { ...newMachine(), ...(o['build'] as Partial<MachineState> | undefined) };
+  if (!Array.isArray(merged.ratings)) merged.ratings = [];
   if (!Array.isArray(merged.items)) merged.items = base.items;
   // v2 -> v3: items of unknown kinds (none expected) are kept; part instances start empty.
   if (merged.heldId !== null && !merged.items.some((i) => i.id === merged.heldId)) merged.heldId = null;

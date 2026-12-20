@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { getPart } from '../data/parts';
 import { TOOLS } from '../data/tools';
+import { loupeAt, psuTest } from '../sim/diag/diag';
 import { checkMount } from '../sim/machine/compat';
 import { fastenersFor, slotById } from '../sim/machine/layout';
 import { canRemoveCase, canSetFastener, canUnmount, installCase, mountPart, panelLocked, removeCase, setFastener, unmountPart } from '../sim/machine/machine';
 import { CONN_LABEL, canPlug, plug, portById, unplug } from '../sim/machine/ports';
-import type { FastenerDef, ToolId } from '../sim/machine/types';
+import type { FastenerDef, ToolId, HotbarTool } from '../sim/machine/types';
 import type { SaveGame } from '../sim/core/save';
 import type { CaseDef, PartDef } from '../sim/parts/types';
 import type { Minigames } from '../ui/minigames';
@@ -44,7 +45,7 @@ export class BuildController {
   /** Test hook: skip the minigames. */
   instant = false;
   private dirty = true;
-  private lastTool: ToolId | null = null;
+  private lastTool: HotbarTool | null = null;
   private fmap: Map<string, FastenerDef> | null = null;
   private hold: { id: string; t: number; tick: number } | null = null;
   private warned: string | null = null;
@@ -56,6 +57,13 @@ export class BuildController {
     d.machine.panelBlocked = () => (panelLocked(d.state.build) ? 'Undo the side panel thumbscrews first' : null);
     const def = this.caseDef();
     d.machine.setCase(def);
+  }
+
+  /** The whole machine was swapped (customer PC arrived / left): rebuild case and contents. */
+  reload(): void {
+    this.heldCable = null;
+    this.d.machine.setCase(this.caseDef());
+    this.invalidate();
   }
 
   invalidate(): void {
@@ -71,7 +79,7 @@ export class BuildController {
   }
 
   /** Rebuild the 3D contents when something changed. */
-  sync(tool: ToolId): void {
+  sync(tool: HotbarTool): void {
     if (!this.dirty && tool === this.lastTool) return;
     this.dirty = false;
     this.lastTool = tool;
@@ -91,7 +99,7 @@ export class BuildController {
   }
 
   /** Describe the target under the ray (also drives the slot ghost preview). */
-  hover(ray: THREE.Ray, tool: ToolId): Hover | null {
+  hover(ray: THREE.Ray, tool: HotbarTool): Hover | null {
     const { state, view, machine } = this.d;
     const hit = view.pick(ray, machine.panelClosed);
     view.setHoverFastener(hit?.kind === 'fastener' ? hit.id : null);
@@ -123,6 +131,7 @@ export class BuildController {
           } else lines.push('Q \u2013 drop the cable you are holding');
         } else if (connected) lines.push('LMB \u2013 Unplug');
         else if (p.side === 'src') lines.push('LMB \u2013 Pick up cable');
+        if (tool === 'loupe') lines.push(`\u{1F50D} ${loupeAt(m, state.parts, { port: p.id }) ?? 'Looks fine.'}`);
         return { hit, name: `${p.label} [${CONN_LABEL[p.type]}]${connected ? ' (plugged)' : ''}`, lines, object: null };
       }
       case 'slot': {
@@ -142,7 +151,10 @@ export class BuildController {
         const inst = uid ? state.parts[uid] : undefined;
         if (!inst) return null;
         const lines: string[] = [];
-        if (held?.category === 'paste' && hit.id === 'cpu') lines.push('LMB \u2013 Apply thermal paste');
+        if (tool === 'loupe') lines.push(`\u{1F50D} ${loupeAt(m, state.parts, { slot: hit.id }) ?? 'Looks fine.'}`);
+        else if (tool === 'psutester') lines.push(hit.id === 'psu' ? 'LMB \u2013 Test the power supply' : 'Use the tester on the power supply');
+        else if (tool === 'air') lines.push(hit.id === 'cooler' ? 'LMB \u2013 Blow the dust out' : 'Only the cooler collects dust that matters');
+        else if (held?.category === 'paste' && hit.id === 'cpu') lines.push('LMB \u2013 Apply thermal paste');
         else if (!held) {
           const r = canUnmount(m, state.parts, hit.id);
           lines.push(r.ok ? 'LMB \u2013 Remove' : r.reason ?? "Can't remove this yet");
@@ -171,11 +183,39 @@ export class BuildController {
       return true;
     }
     if (h.hit.kind === 'part') {
+      const tool = this.lastTool;
+      if (tool === 'loupe') return true;
+      if (tool === 'psutester') {
+        if (h.hit.id === 'psu') this.testPsu();
+        return true;
+      }
+      if (tool === 'air') {
+        this.blowDust(h.hit.id);
+        return true;
+      }
       if (this.heldDef()?.category === 'paste' && h.hit.id === 'cpu') void this.applyPaste();
       else if (!this.d.state.heldId) this.remove(h.hit.id);
       return true;
     }
     return h.hit.kind === 'fastener';
+  }
+
+  private testPsu(): void {
+    const { state } = this.d;
+    const r = psuTest(state.build, state.parts);
+    if (!r) return this.fail('No power supply installed');
+    this.d.audio.clack(0.2);
+    this.d.toast(`PSU tester: ${r.text}`);
+  }
+
+  private blowDust(slot: string): void {
+    const inst = this.d.state.parts[this.d.state.build.mounts[slot] ?? ''];
+    if (slot !== 'cooler' || !inst) return this.fail('Dust only builds up in the CPU cooler.');
+    if ((inst.dust ?? 0) < 0.05) return this.d.toast('Already clean.');
+    inst.dust = 0;
+    this.d.audio.whoosh();
+    this.d.toast('Dust blown out of the cooler.');
+    this.invalidate();
   }
 
   private clickPort(id: string): void {
@@ -310,7 +350,7 @@ export class BuildController {
   }
 
   /** Called every frame while a fastener is under the cursor (or not). */
-  holdUpdate(dt: number, down: boolean, h: Hover | null, tool: ToolId, cursorPx: { x: number; y: number }): void {
+  holdUpdate(dt: number, down: boolean, h: Hover | null, tool: HotbarTool, cursorPx: { x: number; y: number }): void {
     const ring = this.d.ring;
     const f = h?.hit.kind === 'fastener' ? this.fastener(h.hit.id) : undefined;
     if (!down) {

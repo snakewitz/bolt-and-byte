@@ -53,7 +53,12 @@ const dstUsed = (m: MachineState, dst: string): boolean => Object.values(m.cable
 
 export function simulateBoot(inp: BootInput): BootResult {
   const { m, parts, rig } = inp;
-  const f = (id: string): boolean => inp.faults.includes(id);
+  const partFaults = new Set<string>();
+  for (const uid of Object.values(m.mounts)) {
+    const fl = parts[uid]?.fault;
+    if (fl) partFaults.add(fl);
+  }
+  const f = (id: string): boolean => inp.faults.includes(id) || partFaults.has(id);
   const r = blank();
   const log = r.log;
   const psu = mountedDef(m, parts, 'psu') as PsuDef | null;
@@ -91,7 +96,7 @@ export function simulateBoot(inp: BootInput): BootResult {
   }
   if (!inp.pressed) return r;
   // front panel power button
-  const fpOk = plugged(m, 'case:fp') === 'mb:fp' && !f('fp-misplugged');
+  const fpOk = plugged(m, 'case:fp') === 'mb:fp' && !f('fp-misplugged') && !m.damage['fp'];
   if (!fpOk) {
     log.push('The power button is not wired to the board (front-panel header)');
     return r;
@@ -120,14 +125,16 @@ export function simulateBoot(inp: BootInput): BootResult {
   // thermals
   const cooler = mountedDef(m, parts, 'cooler') as CoolerDef | null;
   const stress = !!inp.stress;
-  const heat = cpu.tdp * (stress ? 1.6 : 0.35);
+  const heat = cpu.tdp * (stress ? 1.3 : 0.35);
   let cooling = cooler ? cooler.tdpRating : 3;
-  if (cooler && cooler.kind !== 'stock' && m.paste === null) cooling *= 0.4;
-  else if (m.paste !== null) cooling *= 0.6 + 0.4 * m.paste;
+  if (cooler && cooler.kind !== 'stock' && m.paste === null) cooling *= 0.25;
+  else if (m.paste !== null) cooling *= 0.25 + 0.75 * m.paste;
   if (cooler && !r.cpuFan) cooling *= 0.45;
   if (f('paste-dried')) cooling *= 0.45;
-  if (f('dust')) cooling *= 0.7;
-  r.cpuTempC = Math.round((inp.ambientC ?? 22) + 23 + 30 * (heat / cooling));
+  const coolerUid = m.mounts['cooler'];
+  const dust = f('dust') ? 0.75 : Math.max(0, parts[coolerUid ?? '']?.dust ?? 0);
+  cooling *= 1 - 0.75 * dust;
+  r.cpuTempC = Math.round((inp.ambientC ?? 22) + 23 + 26 * (heat / cooling));
   // RAM stage
   const dimms = slotsFor(m, parts).filter((s) => s.kind === 'dimm' && m.mounts[s.id]);
   const ramBad = f('ram-bad') || dimms.every((s) => (m.quality[s.id] ?? 1) < 0.5);
@@ -165,7 +172,8 @@ export function simulateBoot(inp: BootInput): BootResult {
   // storage detect
   const drives = slotsFor(m, parts).filter((s) => m.mounts[s.id] && (s.kind === 'm2' || s.kind === 'bay35' || s.kind === 'bay25'));
   const usable = drives.filter((s) => {
-    if (f('ssd-dead')) return false;
+    if (f('ssd-dead') && parts[m.mounts[s.id] ?? '']?.fault === 'ssd-dead') return false;
+    if (inp.faults.includes('ssd-dead')) return false;
     if (s.kind === 'm2') return true;
     return dstUsed(m, `drv:${s.id}:pwr`) && plugged(m, `drv:${s.id}:data`) !== undefined;
   });

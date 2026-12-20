@@ -1,6 +1,6 @@
 # Status
 
-**Current phase:** P3 complete. Next: P4 (fault engine, diagnosis, first customer job) - see `docs/prompts/2_PHASE_PROMPTS.md`.
+**Current phase:** P4 complete (MVP loop playable). Next: P5 - see `docs/prompts/2_PHASE_PROMPTS.md`.
 
 ## Done (P0 + P1)
 - P0: Vite + TS strict + Three.js + Vitest, GitHub Pages auto-deploy (Pages source must be "GitHub Actions"), seeded Rng, EventBus, settings store, F3 debug overlay.
@@ -29,11 +29,20 @@
 - Hints setting shows the simulator's last log line in the panel.
 - Save v4 (rig + activeFaults).
 
+## Done (P4) - MVP
+- Fault engine: 11 faults in `src/data/faults.ts` (dead/weak PSU, shorted GPU, bad/loose RAM, missing EPS / PCIe power, dried paste, dust, dead SSD, misplugged front panel) with symptoms, loupe sign, knowledge-base text, fix, labor price. Faults live on part instances (`PartInstance.fault`) or the machine state and flow through `simulateBoot`.
+- Diagnosis tools (hotbar): loupe (5-9 keys: hover parts/ports to read signs), PSU tester (LMB the PSU), compressed air (LMB the cooler). Hints setting adds a knowledge-base line to the ticket.
+- Jobs (`sim/jobs/jobs.ts`, 21 tests): 3 customer PC templates by tier, seeded job generator, quote evaluation (budget / fair price), settlement (pay, tip, rating, XP), level curve.
+- Customers (`game/jobController.ts`): arrive during opening hours (every 20-40 game min), walk to the counter, talk with E: accept (workbench must be empty) / decline. Tablet Job tab: ticket, quote form, "notify customer", skip time, level/XP/rating. Customer returns 30 game min after notify, PC is stress-tested, payout + XP + rating, PC leaves.
+- Save v5 (job, offer, xp, ratings, jobsDone, nextArrival).
+
 ## Known issues / notes
+- Customers' parts are replaced from the free crate; the quote "parts" price is just a number until the marketplace (P9) exists.
+- Only one job at a time; the customer PC is placed straight onto an empty bench.
 - Pockets/tray for small extra items are not implemented (one held item at a time).
-- Hotbar tools 1-4 work (hands, PH1, PH2, hex); the others are placeholders. Furniture interactions are mostly toasts.
+- Hotbar tools 1-8 work (hands, PH1, PH2, hex, air, PSU tester, ESD strap placeholder, loupe); multimeter is a placeholder. Furniture interactions are mostly toasts.
 - The crate is free test stock; the paid PartPort marketplace arrives in P9. Cables are not modelled yet (P3).
-- Music slider/generator is not included yet (planned P10). Customers arrive in P4.
+- Music slider/generator is not included yet (planned P10).
 - Pointer lock quirk: after leaving the pause menu with Esc, Chrome may need one extra click on Resume.
 - F4 = debug +1 hour.
 

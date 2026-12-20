@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { FAULTS, type FaultId } from '../src/data/faults';
+import { simulateBoot } from '../src/sim/boot/boot';
+import { Rng } from '../src/sim/core/rng';
+import { allLoupeSigns, psuTest } from '../src/sim/diag/diag';
+import { TEMPLATES, applyFault, faultApplies, buildCustomerPc, evaluateQuote, generateJob, isRepaired, level, repairFault, settle } from '../src/sim/jobs/jobs';
+import type { PartInstance } from '../src/sim/parts/types';
+
+const counter = (): (() => string) => {
+  let n = 0;
+  return () => `t${++n}`;
+};
+const rig = { ac: true, psuSwitch: true, monitorCable: 'hdmi', monitorPort: 'gpu', monitorSource: 'hdmi' } as const;
+
+describe('customer PC templates', () => {
+  it.each(TEMPLATES.map((t) => [t.id, t] as const))('%s is a healthy, fully assembled PC', (_id, tpl) => {
+    const parts: Record<string, PartInstance> = {};
+    const m = buildCustomerPc(tpl, counter(), parts);
+    expect(isRepaired(m, parts)).toBe(true);
+    expect(m.tight['thumb-0']).toBe(true);
+  });
+});
+
+describe('every fault is detectable and fixable', () => {
+  const ids = Object.keys(FAULTS) as FaultId[];
+  for (const tpl of TEMPLATES) {
+    it.each(ids.filter((i) => faultApplies(i, tpl)))(`${tpl.id}: %s`, (id) => {
+      const parts: Record<string, PartInstance> = {};
+      const next = counter();
+      const m = buildCustomerPc(tpl, next, parts);
+      applyFault(id, m, parts);
+      // broken under the final check
+      expect(isRepaired(m, parts), 'fault should break the PC').toBe(false);
+      // detectable by at least one observation channel
+      const idle = simulateBoot({ m, parts, rig, faults: [], pressed: true });
+      const stress = simulateBoot({ m, parts, rig, faults: [], pressed: true, stress: true });
+      const healthy = idle.screen === 'os' && !idle.shutdown;
+      const stressBad = !!stress.shutdown || stress.cpuTempC >= 95;
+      const observable = !healthy || stressBad || allLoupeSigns(m, parts).length > 0 || (psuTest(m, parts)?.level ?? 'ok') !== 'ok';
+      expect(observable, 'fault should be observable').toBe(true);
+      // and fixable
+      repairFault(id, m, parts, next);
+      expect(isRepaired(m, parts), 'canonical repair should fix it').toBe(true);
+    });
+  }
+});
+
+describe('job generation, quotes and payment', () => {
+  it('is deterministic for a seed and always produces a broken, fixable PC', () => {
+    for (let seed = 1; seed <= 25; seed++) {
+      const tier = 1 + (seed % 3);
+      const next = counter();
+      const a = generateJob(new Rng(seed), tier, next, 0, 1);
+      const b = generateJob(new Rng(seed), tier, counter(), 0, 1);
+      expect(a.job.symptom).toBe(b.job.symptom);
+      expect(a.job.faults).toEqual(b.job.faults);
+      expect(isRepaired(a.machine, a.parts)).toBe(false);
+      for (const f of a.job.faults) repairFault(f, a.machine, a.parts, next);
+      expect(isRepaired(a.machine, a.parts), `seed ${seed}: ${a.job.faults.join(',')}`).toBe(true);
+      expect(a.job.fair).toBeGreaterThan(20);
+    }
+  });
+
+  it('customers accept fair quotes and decline overpriced ones', () => {
+    const { job } = generateJob(new Rng(3), 1, counter(), 0, 1);
+    expect(evaluateQuote(job, { diagnosis: 25, labor: job.fair - 25, parts: 0 }).accept).toBe(true);
+    expect(evaluateQuote(job, { diagnosis: 25, labor: job.fair * 3, parts: 0 }).accept).toBe(false);
+  });
+
+  it('pays the quote when repaired, only the diagnosis fee when not', () => {
+    const { job } = generateJob(new Rng(4), 2, counter(), 0, 1);
+    job.quote = { diagnosis: 25, labor: job.fair - 25, parts: 0 };
+    const ok = settle(job, true, 4);
+    expect(ok.pay).toBe(job.fair);
+    expect(ok.rating).toBe(5);
+    expect(ok.tip).toBeGreaterThan(0);
+    const bad = settle(job, false, 4);
+    expect(bad.pay).toBe(25);
+    expect(bad.rating).toBeLessThan(3);
+    expect(settle(job, true, 40).rating).toBe(4);
+  });
+
+  it('levels grow slowly', () => {
+    expect(level(0)).toBe(1);
+    expect(level(100)).toBe(2);
+    expect(level(900)).toBe(4);
+  });
+});
