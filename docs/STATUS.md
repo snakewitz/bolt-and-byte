@@ -1,6 +1,6 @@
 # Status
 
-**Current phase:** P8 complete. Next: P9 - see `docs/prompts/2_PHASE_PROMPTS.md`.
+**Current phase:** P9 complete (compact slice). Next: P10 - see `docs/prompts/2_PHASE_PROMPTS.md`.
 
 ## Done (P0 + P1)
 - P0: Vite + TS strict + Three.js + Vitest, GitHub Pages auto-deploy (Pages source must be "GitHub Actions"), seeded Rng, EventBus, settings store, F3 debug overlay.
@@ -56,8 +56,16 @@
 - Real effects: screw speed (quick hands, electric screwdriver, tool wall), quicker quick-mode for minigames, minigame quality floor, ESD risk (steady hands halves, ESD mat removes), hint charges per job with hints off, bigger customer budgets, bigger tips (charmer, waiting area), +XP, shop discount, daily restock, more customers (neon sign).
 - Daily rent ($30, charged at each new day, never below $0) and an autosave at every new day. Pause menu: Export save (JSON download) / Import save. Save v6; round-trip test of a rich state.
 
+## Done (P9, compact)
+- **PartPort** (tablet tab, ordering only at the shop computer): browse by category + text search, 2-5 sellers per part (official, express, discount, grey-market 3rd party, used refurb) with price, rating, grade, delivery time and review snippets; listings are regenerated deterministically every game day (`src/sim/market/market.ts`, 7 tests). Cheap grey sellers have a high dead-on-arrival chance; used parts have an uncertain real condition (grade is only a hint).
+- Deliveries: an order arrives after its delivery time as a box at the delivery spot by the door (item `box:<order>`). Pick it up and press **F** to open it; the part goes into your hands (DOA parts carry a hidden fault). Returns within 3 game days: DOA = full refund, working part = 20 % restocking fee, must be loose (not installed).
+- Used-parts trade: the customer's replaced broken parts stay behind (used/scrap) and can be sold on PartPort ("Sell parts": faulty = scrap price) or used for swap-testing.
+- Customers: personalities (patient / impatient / tight on money / generous) affect budget, wait tolerance and tips; regulars come back by name (+10 % budget); quotes that are too high get a counter-offer.
+- Save v7 (orders, regulars).
+- Not built: walk-in buyers, extra job types (upgrade builds, data recovery, networking), refurbishing minigames, PartPort listing of your own items.
+
 ## RESUME HERE (for the next session)
-- Next step: **P9** (marketplace PartPort, deliveries, used-parts trade, richer customers) from `docs/prompts/2_PHASE_PROMPTS.md`. Say "P9 starten" and paste playtest feedback. Nothing else is required from the user.
+- Next step: **P10** (content, polish, performance) from `docs/prompts/2_PHASE_PROMPTS.md`. Say "P10 starten" and paste playtest feedback. Nothing else is required from the user.
 - State of the repo: everything is committed and pushed to `main`; checks (typecheck, 120 tests, build, smoke) pass. Live page updates automatically after each push.
 - Playtest checklist (P4-P6): 1) Walk in, wait for a customer (or Tab > Job > skip time), press E on them, accept. 2) Bench: find the fault (power panel, loupe, PSU tester, BIOS/OS screens), fix it, send a quote in Tab > Job, "Repair done", wait/skip, E on the returning customer to get paid. 3) Tie cables with E on a plugged cable (tidiness in Build tab). 4) Replace a drive: install the OS from the "Bolt OS installer" stick, then drivers. 5) Benchmark before/after enabling XMP in the BIOS.
 - Not done yet (candidates for later): BIOS flash minigame / brick risk, USB-device enumeration beyond keyboard/mouse, cable-tie 3D visuals, in-OS file system, hint charges. The crate is still free; marketplace comes in P9.

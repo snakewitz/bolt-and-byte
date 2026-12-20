@@ -3,7 +3,7 @@ import { FAULTS } from '../data/faults';
 import { Rng } from '../sim/core/rng';
 import { isShopOpen, MINUTES_PER_DAY, minuteOfDay, OPEN_MINUTE } from '../sim/core/time';
 import type { SaveGame } from '../sim/core/save';
-import { DIAGNOSIS_FEE, evaluateQuote, generateJob, isRepaired, level, quoteTotal, settle, type Job, type Quote, type Settlement } from '../sim/jobs/jobs';
+import { TRAIT_LABEL, DIAGNOSIS_FEE, evaluateQuote, generateJob, isRepaired, level, quoteTotal, settle, type Job, type Quote, type Settlement } from '../sim/jobs/jobs';
 import { newMachine } from '../sim/machine/machine';
 import { tidiness } from '../sim/machine/tidy';
 import type { Effects } from '../sim/progress/progress';
@@ -149,7 +149,7 @@ export class JobController {
   private arrive(): void {
     const s = this.d.state;
     const tier = Math.min(3, level(s.xp));
-    const g = generateJob(this.d.rng, tier, this.nextUid, s.gameMinutes, ++s.jobNo);
+    const g = generateJob(this.d.rng, tier, this.nextUid, s.gameMinutes, ++s.jobNo, { regulars: s.regulars });
     g.job.budget = Math.round(g.job.budget * this.d.fx().budgetMul);
     s.job = g.job;
     s.offer = { machine: g.machine, parts: g.parts };
@@ -172,7 +172,7 @@ export class JobController {
       dlg.show(c.name, c.color, `${job.symptom} Can you take a look?`, [
         { label: 'Accept job', run: () => this.accept() },
         { label: 'Decline', run: () => this.decline() },
-      ], `Diagnosis fee $${DIAGNOSIS_FEE}. Your workbench must be empty so the PC fits.`);
+      ], [job.returning ? 'Back again: a regular customer.' : '', TRAIT_LABEL[job.trait ?? 'normal'], `Diagnosis fee $${DIAGNOSIS_FEE}. Your workbench must be empty so the PC fits.`].filter(Boolean).join(' \u00b7 '));
     } else if (job.state === 'waiting-pickup') {
       const repaired = this.repaired();
       const st = this.adjusted(settle(job, repaired, (s.gameMinutes - job.startedAt) / 60, tidiness(s.build)));
@@ -245,6 +245,7 @@ export class JobController {
     s.money += st.pay + st.tip;
     s.xp += st.xp;
     s.ratings.push(st.rating);
+    if (st.rating >= 4 && !s.regulars.includes(job.customer.name) && s.regulars.length < 12) s.regulars.push(job.customer.name);
     s.jobsDone++;
     this.d.toast(`Paid $${st.pay + st.tip}  \u00b7  +${st.xp} XP`);
     if (level(s.xp) > before) this.d.toast(`Level up! You are now level ${level(s.xp)}`);
@@ -260,7 +261,13 @@ export class JobController {
     if (s.build.caseUid) drop.add(s.build.caseUid);
     for (const uid of Object.values(s.build.mounts)) drop.add(uid);
     for (const uid of drop) {
-      if (s.items.some((i) => i.id === uid)) this.d.carry.removeItem(uid);
+      const loose = s.items.some((i) => i.id === uid);
+      const scrap = loose && !!s.parts[uid]?.fault && !(s.build.caseUid === uid || Object.values(s.build.mounts).includes(uid));
+      if (scrap) {
+        s.parts[uid]!.origin = 'used'; // the customer leaves the broken part behind: sell it as scrap or use it for swap tests
+        continue;
+      }
+      if (loose) this.d.carry.removeItem(uid);
       delete s.parts[uid];
     }
     s.build = newMachine();

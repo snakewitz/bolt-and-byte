@@ -2,13 +2,14 @@
 import { initialItems } from '../../data/shopLayout';
 import { RIG_DEFAULT, type Rig } from '../boot/boot';
 import type { Job } from '../jobs/jobs';
+import type { Order } from '../market/market';
 import { newMachine } from '../machine/machine';
 import type { FastenerType, MachineState } from '../machine/types';
 import type { PartInstance } from '../parts/types';
 import { BENCH_DEFAULT, type BenchState } from '../world/bench';
 import type { ItemState } from '../world/placement';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export const SCREW_BIN_DEFAULT: Record<FastenerType, number> = { standoff: 12, mobo: 30, psu: 30, bracket: 20, m2: 10, drive: 30, fan: 30, thumb: 6 };
 
@@ -38,6 +39,11 @@ export interface SaveGame {
   minigameWins: number;
   /** Cable ties left in the drawer. */
   ties: number;
+  /** PartPort orders (shipping, delivered, returned). */
+  orders: Order[];
+  orderNo: number;
+  /** Names of repeat customers. */
+  regulars: string[];
   /** Perk ids learned. */
   perks: string[];
   /** Shop tools and upgrades bought. */
@@ -86,6 +92,9 @@ export function newGame(seed: number): SaveGame {
     minigameWins: 0,
     ties: 25,
     batteries: 3,
+    orders: [],
+    orderNo: 1,
+    regulars: [],
     perks: [],
     owned: [],
     hintCharges: 0,
@@ -126,6 +135,8 @@ export function deserialize(json: string): SaveGame {
   merged.build = { ...newMachine(), ...(o['build'] as Partial<MachineState> | undefined) };
   if (!Array.isArray(merged.ratings)) merged.ratings = [];
   if (!Array.isArray(merged.perks)) merged.perks = [];
+  if (!Array.isArray(merged.orders)) merged.orders = [];
+  if (!Array.isArray(merged.regulars)) merged.regulars = [];
   if (!Array.isArray(merged.owned)) merged.owned = [];
   if (!Array.isArray(merged.items)) merged.items = base.items;
   // v2 -> v3: items of unknown kinds (none expected) are kept; part instances start empty.

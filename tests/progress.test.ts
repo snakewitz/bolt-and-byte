@@ -71,6 +71,6 @@ describe('perks and shop', () => {
     s.build.tied = { 'psu:atx24-0': true };
     s.build.bios = { xmp: true };
     const back = deserialize(serialize(s));
-    expect(back).toEqual({ ...s, version: 6 });
+    expect(back).toEqual({ ...s, version: 7 });
   });
 });

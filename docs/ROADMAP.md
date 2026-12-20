@@ -9,6 +9,6 @@
 - [x] **P6** Software layer (BIOS, fake OS, drivers, OS install, benchmarks, network tools)
 - [x] **P7** Advanced diagnostic tools, many more faults, collateral damage, hints/difficulty
 - [x] **P8** Economy & progression (XP, perks, tool tiers, shop upgrades, save polish)
-- [ ] **P9** PartPort marketplace, deliveries, used-parts trade, full customer system
+- [x] **P9** PartPort marketplace, deliveries, used-parts trade, full customer system
 - [ ] **P10** Content expansion (100+ parts), audio & visual polish, performance pass
 - [ ] **P11** Packaging as standalone Windows app; refactor check for future device types

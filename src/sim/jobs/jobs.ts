@@ -38,9 +38,15 @@ export interface Quote {
 
 export type JobState = 'offered' | 'diagnosing' | 'quoted' | 'repairing' | 'waiting-pickup' | 'done' | 'declined';
 
+export type Trait = 'normal' | 'patient' | 'impatient' | 'cheap' | 'generous';
+export const TRAIT_LABEL: Record<Trait, string> = { normal: '', patient: 'Patient customer', impatient: 'Impatient: wants it back fast', cheap: 'Tight on money', generous: 'Generous customer' };
+
 export interface Job {
   id: string;
   customer: { name: string; color: number };
+  trait: Trait;
+  /** A regular who has been here before. */
+  returning: boolean;
   tier: number;
   template: string;
   symptom: string;
@@ -190,7 +196,7 @@ export interface GeneratedJob {
   parts: Record<string, PartInstance>;
 }
 
-export function generateJob(rng: Rng, tier: number, nextUid: () => string, now: number, jobNo: number, force?: { template?: string; faults?: FaultId[] }): GeneratedJob {
+export function generateJob(rng: Rng, tier: number, nextUid: () => string, now: number, jobNo: number, force?: { template?: string; faults?: FaultId[]; regulars?: string[] }): GeneratedJob {
   const pool = TEMPLATES.filter((t) => t.tier <= tier && t.tier >= tier - 1);
   const tpl = force?.template ? TEMPLATES.find((t) => t.id === force.template)! : rng.pick(pool.length ? pool : TEMPLATES);
   const parts: Record<string, PartInstance> = {};
@@ -218,16 +224,22 @@ export function generateJob(rng: Rng, tier: number, nextUid: () => string, now: 
     }
   }
   for (const id of faults) applyFault(id, m, parts);
+  const r = rng.next();
+  const trait: Trait = r < 0.45 ? 'normal' : r < 0.6 ? 'patient' : r < 0.75 ? 'impatient' : r < 0.87 ? 'cheap' : 'generous';
+  const returning = !!force?.regulars?.length && rng.chance(0.3);
+  const budgetMul = (trait === 'cheap' ? 0.8 : trait === 'generous' ? 1.15 : 1) * (returning ? 1.1 : 1);
   const symptom = FAULTS[faults[0]!].symptoms[rng.int(0, FAULTS[faults[0]!].symptoms.length - 1)]!;
   const job: Job = {
     id: `job-${jobNo}`,
-    customer: { name: rng.pick(NAMES), color: rng.pick([0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xc0392b, 0x16a085]) },
+    trait,
+    returning,
+    customer: { name: returning ? rng.pick(force!.regulars!) : rng.pick(NAMES), color: rng.pick([0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xc0392b, 0x16a085]) },
     tier,
     template: tpl.id,
     symptom,
     faults,
     fair,
-    budget: Math.round(fair * (1.1 + rng.next() * 0.6)),
+    budget: Math.round(fair * (1.1 + rng.next() * 0.6) * budgetMul),
     state: 'offered',
     quote: null,
     startedAt: now,
@@ -246,8 +258,9 @@ export function quoteTotal(q: Quote): number {
 export function evaluateQuote(job: Job, q: Quote): { accept: boolean; text: string } {
   const total = quoteTotal(q);
   if (total <= 0) return { accept: true, text: 'Free? Sure, thank you!' };
-  if (total > job.budget) return { accept: false, text: `Sorry, that is more than I can spend (about $${job.budget}).` };
-  if (total > job.fair * 1.35) return { accept: false, text: 'That seems way too expensive for this repair.' };
+  const counter = Math.min(job.budget, Math.round(job.fair * 1.2));
+  if (total > job.budget) return { accept: false, text: `Sorry, that is more than I can spend. How about $${counter}?` };
+  if (total > job.fair * 1.35) return { accept: false, text: `That seems way too expensive for this repair. I would pay $${counter}.` };
   return { accept: true, text: 'Okay, that sounds fair. Please go ahead.' };
 }
 
@@ -265,11 +278,12 @@ export function settle(job: Job, repaired: boolean, hours: number, tidy = 100): 
   const total = job.quote ? quoteTotal(job.quote) : job.fair;
   const ratio = total / job.fair;
   let rating = ratio <= 1.15 ? 5 : ratio <= 1.35 ? 4 : 3;
-  if (hours > 30) rating = Math.max(1, rating - 1);
+  const limit = job.trait === 'impatient' ? 16 : job.trait === 'patient' ? 48 : 30;
+  if (hours > limit) rating = Math.max(1, rating - 1);
   const messy = tidy < 40;
   if (messy) rating = Math.max(1, rating - 1);
   const neat = tidy >= 80;
-  const tip = rating === 5 ? Math.round(total * 0.1) : 0;
+  const tip = job.trait === 'cheap' ? 0 : rating === 5 ? Math.round(total * (job.trait === 'generous' ? 0.2 : 0.1)) : 0;
   const text = messy ? 'It works, but you left the cables in a mess inside.' : rating >= 4 ? (neat ? 'Perfect, and so tidy inside. Thank you!' : 'Perfect, thank you so much!') : rating === 3 ? 'It works again, but it was pricey.' : 'It works, but that took too long.';
   return { pay: total, tip, rating, xp: Math.round(40 * job.tier * (rating / 5)) + 20 + (neat ? 10 : 0), text };
 }

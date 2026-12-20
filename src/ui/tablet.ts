@@ -26,6 +26,18 @@ export interface ProgressApi {
   buyItem: (id: string) => string;
 }
 
+export interface MarketApi {
+  money: () => number;
+  atComputer: () => boolean;
+  categories: () => { id: string; label: string }[];
+  search: (cat: string, q: string) => { part: { id: string; name: string; category: string }; listings: { id: string; seller: string; kind: string; rating: number; grade: string; price: number; hours: number; reviews: string[] }[] }[];
+  orders: () => { id: string; name: string; seller: string; price: number; status: string; eta: string; canReturn: boolean }[];
+  sellables: () => { uid: string; name: string; value: number; note: string }[];
+  buy: (listingId: string) => string;
+  returnOrder: (orderId: string) => string;
+  sell: (uid: string) => string;
+}
+
 export interface BuildLine {
   level: 'ok' | 'issue' | 'blocked';
   text: string;
@@ -34,17 +46,20 @@ export interface BuildLine {
 export class Tablet {
   private el: HTMLDivElement;
   private body: HTMLDivElement;
-  private tab: 'job' | 'build' | 'perks' | 'shop' | 'notes' | 'catalog' = 'job';
+  private tab: 'job' | 'build' | 'perks' | 'shop' | 'market' | 'notes' | 'catalog' = 'job';
+  private mkSub: 'browse' | 'orders' | 'sell' = 'browse';
+  private mkCat = 'all';
+  private mkQuery = '';
   visible = false;
 
-  constructor(root: HTMLElement, private getNotes: () => string, private setNotes: (t: string) => void, private onClick: () => void, private getBuild: () => BuildLine[] = () => [], private jobs?: JobApi, private progress?: ProgressApi) {
+  constructor(root: HTMLElement, private getNotes: () => string, private setNotes: (t: string) => void, private onClick: () => void, private getBuild: () => BuildLine[] = () => [], private jobs?: JobApi, private progress?: ProgressApi, private market?: MarketApi) {
     this.el = document.createElement('div');
     this.el.className = 'tablet';
     this.el.hidden = true;
     this.el.innerHTML = `
       <div class="tablet-frame">
         <div class="tablet-tabs">
-          <button data-tab="job">Job</button><button data-tab="build">Build</button><button data-tab="perks">Perks</button><button data-tab="shop">Shop</button><button data-tab="notes">Notes</button><button data-tab="catalog">Catalog</button>
+          <button data-tab="job">Job</button><button data-tab="build">Build</button><button data-tab="perks">Perks</button><button data-tab="shop">Shop</button><button data-tab="market">PartPort</button><button data-tab="notes">Notes</button><button data-tab="catalog">Catalog</button>
           <span class="tablet-close">Tab / Esc to close</span>
         </div>
         <div class="tablet-body"></div>
@@ -143,6 +158,93 @@ export class Tablet {
     this.body.appendChild(msg);
   }
 
+  private renderMarket(): void {
+    const api = this.market;
+    if (!api) return;
+    const at = api.atComputer();
+    this.body.appendChild(Object.assign(document.createElement('h2'), { textContent: `PartPort \u00b7 $${Math.floor(api.money())}` }));
+    if (!at) this.text(this.body, 'Ordering, returns and selling work at the shop computer (press E there). Browsing is free.', 'muted');
+    const nav = document.createElement('div');
+    for (const [id, label] of [['browse', 'Browse'], ['orders', 'My orders'], ['sell', 'Sell parts']] as const) this.btn(nav, label, () => { this.onClick(); this.mkSub = id; this.render(); }, this.mkSub !== id);
+    this.body.appendChild(nav);
+    const msg = document.createElement('div');
+    msg.className = 'muted job-msg';
+    const run = (fn: () => string): void => {
+      this.onClick();
+      const res = fn();
+      this.render();
+      const m = this.body.querySelector('.job-msg');
+      if (m) m.textContent = res;
+    };
+    if (this.mkSub === 'browse') {
+      const bar = document.createElement('div');
+      bar.className = 'mk-bar';
+      const sel = document.createElement('select');
+      sel.innerHTML = [{ id: 'all', label: 'All categories' }, ...api.categories()].map((c) => `<option value="${c.id}"${c.id === this.mkCat ? ' selected' : ''}>${c.label}</option>`).join('');
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.placeholder = 'Search parts...';
+      inp.value = this.mkQuery;
+      const results = document.createElement('div');
+      const fill = (): void => {
+        results.replaceChildren();
+        const rows = api.search(this.mkCat, this.mkQuery);
+        if (!rows.length) this.text(results, 'No parts found.', 'muted');
+        for (const r of rows) {
+          const card = document.createElement('div');
+          card.className = 'job-card';
+          this.text(card, r.part.name);
+          for (const l of r.listings) {
+            const row = document.createElement('div');
+            row.className = `mk-row ${l.kind}`;
+            row.textContent = `${l.seller} \u2605${l.rating.toFixed(1)} \u00b7 ${l.grade} \u00b7 ~${l.hours} h \u00b7 $${l.price} \u00b7 \u201C${l.reviews.join(' / ')}\u201D `;
+            const b = document.createElement('button');
+            b.textContent = 'Buy';
+            b.disabled = !at;
+            b.addEventListener('click', () => run(() => api.buy(l.id)));
+            row.appendChild(b);
+            card.appendChild(row);
+          }
+          results.appendChild(card);
+        }
+      };
+      sel.addEventListener('change', () => { this.mkCat = sel.value; fill(); });
+      inp.addEventListener('input', () => { this.mkQuery = inp.value; fill(); });
+      inp.addEventListener('keydown', (e) => e.stopPropagation());
+      bar.append(sel, inp);
+      this.body.append(bar, results);
+      fill();
+    } else if (this.mkSub === 'orders') {
+      const list = api.orders();
+      if (!list.length) this.text(this.body, 'No orders yet.', 'muted');
+      for (const o of list) {
+        const card = document.createElement('div');
+        card.className = 'job-card';
+        this.text(card, `${o.name} \u00b7 $${o.price} \u00b7 ${o.seller}`);
+        this.text(card, o.status === 'shipping' ? `On its way, about ${o.eta}` : o.status === 'arrived' ? 'Delivered: the box is at the delivery spot by the door (pick up, then F to open).' : o.status === 'unpacked' ? 'Unpacked' : 'Returned', 'muted');
+        if (o.canReturn) {
+          this.btn(card, 'Return', () => run(() => api.returnOrder(o.id)), true);
+          if (!at) (card.lastChild as HTMLButtonElement).disabled = true;
+        }
+        this.body.appendChild(card);
+      }
+    } else {
+      const list = api.sellables();
+      this.text(this.body, 'Loose parts lying around the shop. Faulty parts only fetch scrap prices.', 'muted');
+      if (!list.length) this.text(this.body, 'No loose parts to sell.', 'muted');
+      for (const p of list) {
+        const card = document.createElement('div');
+        card.className = 'job-card';
+        this.text(card, `${p.name} \u00b7 offer $${p.value}`);
+        this.text(card, p.note, 'muted');
+        this.btn(card, 'Sell', () => run(() => api.sell(p.uid)));
+        if (!at) (card.lastChild as HTMLButtonElement).disabled = true;
+        this.body.appendChild(card);
+      }
+    }
+    this.body.appendChild(msg);
+  }
+
   private renderProgress(tab: 'perks' | 'shop'): void {
     const api = this.progress;
     if (!api) return;
@@ -191,6 +293,8 @@ export class Tablet {
     this.body.replaceChildren();
     if (this.tab === 'job') {
       this.renderJob();
+    } else if (this.tab === 'market') {
+      this.renderMarket();
     } else if (this.tab === 'perks' || this.tab === 'shop') {
       this.renderProgress(this.tab);
     } else if (this.tab === 'build') {

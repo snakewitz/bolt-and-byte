@@ -24,6 +24,8 @@ import { Minigames } from '../ui/minigames';
 import { PauseMenu } from '../ui/pause';
 import { PowerPanel } from '../ui/powerPanel';
 import { MonitorApp } from '../ui/monitorApp';
+import { RETURN_WINDOW_MIN, SELLERS, dayOf, dueOrders, placeOrder, returnOrder, searchMarket, sellPart, sellValue, unpack } from '../sim/market/market';
+import { CATEGORY_LABELS } from '../data/parts';
 import { buyItem, buyPerk, dailyUpkeep, effects, perkPoints, price } from '../sim/progress/progress';
 import { PERKS, SHOP_ITEMS, BRANCH_LABEL } from '../data/perks';
 import { level as levelOf } from '../sim/jobs/jobs';
@@ -174,6 +176,43 @@ export class Game {
       }),
       buyPerk: (id) => buyPerk(this.state, id),
       buyItem: (id) => buyItem(this.state, id),
+    }, {
+      money: () => this.state.money,
+      atComputer: () => this.atComputer,
+      categories: () => Object.entries(CATEGORY_LABELS).map(([id, label]) => ({ id, label })),
+      search: (cat, q) =>
+        searchMarket(dayOf(this.state.gameMinutes), cat, q).map((r) => ({
+          part: r.part,
+          listings: r.listings.map((l) => ({ id: l.id, seller: l.seller.name, kind: l.seller.kind, rating: l.seller.rating, grade: l.grade, price: Math.round(l.price * effects(this.state).priceMul), hours: l.hours, reviews: l.reviews })),
+        })),
+      orders: () =>
+        this.state.orders.slice().reverse().map((o) => ({
+          id: o.id,
+          name: getPart(o.partId).name,
+          seller: SELLERS.find((x) => x.id === o.seller)?.name ?? o.seller,
+          price: o.price,
+          status: o.status,
+          eta: `${Math.max(1, Math.ceil((o.readyAt - this.state.gameMinutes) / 60))} h`,
+          canReturn: (o.status === 'arrived' || o.status === 'unpacked') && this.state.gameMinutes <= o.readyAt + RETURN_WINDOW_MIN,
+        })),
+      sellables: () =>
+        this.state.items
+          .filter((i) => this.state.parts[i.id] && i.id !== this.state.heldId)
+          .map((i) => {
+            const inst = this.state.parts[i.id]!;
+            return { uid: i.id, name: getPart(inst.defId).name, value: sellValue(inst), note: `${inst.origin === 'used' ? 'Used' : 'Looks new'} \u00b7 condition ${Math.round(inst.condition * 100)} %` };
+          }),
+      buy: (id) => placeOrder(this.state, id, this.rng).msg,
+      returnOrder: (id) => {
+        const res = returnOrder(this.state, id, new Set(this.state.items.map((i) => i.id)));
+        for (const rid of res.remove) this.carry.removeItem(rid);
+        return res.msg;
+      },
+      sell: (uid) => {
+        const res = sellPart(this.state, uid);
+        if (res.ok) this.carry.removeItem(uid);
+        return res.msg;
+      },
     });
     this.pause = new PauseMenu(root, this.settings, {
       onResume: () => {
@@ -480,6 +519,31 @@ export class Game {
     this.state.gameMinutes += dt * GAME_MIN_PER_SEC;
     this.jobs?.update(dt);
     this.dayTick();
+    this.deliveryTick();
+  }
+
+  /** Orders whose time has come show up as boxes at the delivery spot by the door. */
+  private deliveryTick(): void {
+    if (this.state.orders.length === 0) return;
+    for (const o of dueOrders(this.state)) {
+      const n = this.state.items.filter((i) => i.id.startsWith('box:')).length;
+      this.carry.addItem({ id: `box:${o.id}`, kind: 'delivery-box', x: 0.45 + (n % 5) * 0.5, y: 0, z: 3.0 - Math.floor(n / 5) * 0.4, rotY: 0 });
+      o.status = 'arrived';
+      this.audio.bell();
+      this.hud.toast(`A delivery arrived: ${getPart(o.partId).name}`);
+    }
+  }
+
+  /** F while carrying a delivery box: open it. */
+  private openBox(): void {
+    const id = this.state.heldId;
+    if (!id?.startsWith('box:')) return;
+    const inst = unpack(this.state, id.slice(4), () => `p${this.state.nextId++}`);
+    if (!inst) return this.hud.toast('This box is empty.');
+    this.carry.removeItem(id);
+    this.carry.addItem({ id: inst.uid, kind: inst.defId, x: this.player.position.x, y: 0.7, z: this.player.position.z, rotY: 0 }, true);
+    this.audio.clack(0.5);
+    this.hud.toast(`Unboxed: ${getPart(inst.defId).name}${inst.origin === 'used' ? ' (used)' : ''}`);
   }
 
   /** Rent, morning restock and an autosave at every new game day. */
@@ -563,7 +627,7 @@ export class Game {
     this.itemsView.update(dt);
     const held = this.carry.heldState;
     const kind = this.carry.heldKind;
-    this.hud.setCarryHint(this.build.heldCable ? 'Plug the cable into a matching socket  \u00b7  Q: drop it' : held && kind ? `Q / LMB: place  \u00b7  R: rotate${kind.twoHanded ? '  \u00b7  two-handed, you move slowly' : ''}` : null);
+    this.hud.setCarryHint(this.build.heldCable ? 'Plug the cable into a matching socket  \u00b7  Q: drop it' : held && kind ? `${held.id.startsWith('box:') ? 'F: open the box  \u00b7  ' : ''}Q / LMB: place  \u00b7  R: rotate${kind.twoHanded ? '  \u00b7  two-handed, you move slowly' : ''}` : null);
 
     // World
     this.updateDoor(dt);
@@ -596,6 +660,7 @@ export class Game {
     const k = this.input;
     const mode = this.mode;
     if (k.wasPressed('KeyR')) this.carry.rotate();
+    if (k.wasPressed('KeyF') && mode === 'fps') this.openBox();
     if (k.wasPressed('KeyQ') && this.build.dropCable()) this.hud.toast('Cable dropped');
     else if (k.wasPressed('KeyQ') && this.carry.heldState) this.carry.tryPlace();
     if (k.wasPressed(KEY_CODES.LMB)) {
@@ -748,6 +813,7 @@ export class Game {
       this.build.invalidate();
     },
     openShop: (): void => this.openShop(),
+    openBox: (): void => this.openBox(),
     setEsd: (on: boolean): void => {
       this.state.esdOn = on;
     },
