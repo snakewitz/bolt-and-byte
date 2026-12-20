@@ -16,12 +16,12 @@ export class BenchController {
   transitioning = false;
   yaw = 0;
   pitch = 0.75;
-  dist = 1.3;
+  dist = 1.5;
   private t = 0;
   private entering = true;
   private from: Pose = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
   private playerPose: Pose = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
-  private target = new THREE.Vector3(MACHINE.x - 0.2, 1.0, MACHINE.z + 0.05);
+  private target = new THREE.Vector3(MACHINE.x - 0.3, 1.05, MACHINE.z + 0.05);
   private tmpM = new THREE.Matrix4();
   private orbitPose: Pose = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
   private dragging = false;

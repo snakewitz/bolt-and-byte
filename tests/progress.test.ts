@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PERKS, SHOP_ITEMS } from '../src/data/perks';
-import { deserialize, newGame, serialize } from '../src/sim/core/save';
+import { SAVE_VERSION, deserialize, newGame, serialize } from '../src/sim/core/save';
 import { buyItem, buyPerk, dailyUpkeep, effects, perkPoints, price } from '../src/sim/progress/progress';
 
 describe('perks and shop', () => {
@@ -71,7 +71,7 @@ describe('perks and shop', () => {
     s.build.tied = { 'psu:atx24-0': true };
     s.build.bios = { xmp: true };
     const back = deserialize(serialize(s));
-    expect(back).toEqual({ ...s, version: 7 });
+    expect(back).toEqual({ ...s, version: SAVE_VERSION });
   });
 });
 

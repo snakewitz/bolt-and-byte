@@ -1,6 +1,7 @@
 /** Save-game schema + (de)serialization. The whole game state must stay plain JSON. */
 import { initialItems } from '../../data/shopLayout';
 import { RIG_DEFAULT, type Rig } from '../boot/boot';
+import { MONITOR_DEFAULT, type Monitor, type Wire } from '../rig/wiring';
 import type { Job } from '../jobs/jobs';
 import type { Order } from '../market/market';
 import { newMachine } from '../machine/machine';
@@ -9,7 +10,7 @@ import type { PartInstance } from '../parts/types';
 import { BENCH_DEFAULT, type BenchState } from '../world/bench';
 import type { ItemState } from '../world/placement';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export const SCREW_BIN_DEFAULT: Record<FastenerType, number> = { standoff: 12, mobo: 30, psu: 30, bracket: 20, m2: 10, drive: 30, fan: 30, thumb: 6 };
 
@@ -31,6 +32,10 @@ export interface SaveGame {
   build: MachineState;
   /** Wall socket, PSU switch and monitor setup around the bench PC. */
   rig: Rig;
+  /** Cables plugged in around the PC (the Rig plug fields are derived from them). */
+  wires: Wire[];
+  /** Monitor button state. */
+  monitor: Monitor;
   /** Faults hidden in the PC on the bench (filled by jobs). */
   activeFaults: string[];
   /** Loose fasteners in the screw bin. */
@@ -87,6 +92,8 @@ export function newGame(seed: number): SaveGame {
     parts: {},
     build: newMachine(),
     rig: { ...RIG_DEFAULT },
+    wires: [],
+    monitor: { ...MONITOR_DEFAULT },
     activeFaults: [],
     screwBin: { ...SCREW_BIN_DEFAULT },
     minigameWins: 0,
@@ -130,6 +137,10 @@ export function deserialize(json: string): SaveGame {
   merged.player = { ...base.player, ...(o['player'] as Partial<SaveGame['player']> | undefined) };
   merged.bench = { ...BENCH_DEFAULT, ...(o['bench'] as Partial<BenchState> | undefined) };
   merged.rig = { ...RIG_DEFAULT, ...(o['rig'] as Partial<Rig> | undefined) };
+  if (!Array.isArray(merged.wires)) merged.wires = [];
+  merged.monitor = { ...MONITOR_DEFAULT, ...(o['monitor'] as Partial<Monitor> | undefined) };
+  // v7 -> v8: cables are physical now. Everything that used to be a switch in the old PC panel starts unplugged.
+  if (version < 8) merged.rig = { ...merged.rig, ac: false, lan: false, keyboard: false, mouse: false, monitorCable: 'none', monitorPower: false };
   if (!Array.isArray(merged.activeFaults)) merged.activeFaults = [];
   merged.screwBin = { ...SCREW_BIN_DEFAULT, ...(o['screwBin'] as Partial<SaveGame['screwBin']> | undefined) };
   merged.build = { ...newMachine(), ...(o['build'] as Partial<MachineState> | undefined) };

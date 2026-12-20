@@ -22,7 +22,7 @@ import { Hud } from '../ui/hud';
 import { CrateOverlay } from '../ui/crate';
 import { Minigames } from '../ui/minigames';
 import { PauseMenu } from '../ui/pause';
-import { PowerPanel } from '../ui/powerPanel';
+import { RigWorld } from './rigWorld';
 import { MonitorApp } from '../ui/monitorApp';
 import { RETURN_WINDOW_MIN, SELLERS, dayOf, dueOrders, placeOrder, returnOrder, searchMarket, sellPart, sellValue, unpack } from '../sim/market/market';
 import { CATEGORY_LABELS } from '../data/parts';
@@ -304,14 +304,10 @@ export class Game {
       fx: () => effects(this.state),
       onChange: () => this.rig?.hardwareChanged(),
     });
-    const panel = new PowerPanel(root, {
-      rig: (p) => this.rig.setRig(p),
-      power: () => this.rig.press(),
-      stress: () => this.rig.runStress(),
-      open: () => this.setOverlay('monitor'),
-      click: () => this.audio.uiClick(),
-    });
-    this.rig = new RigController({ state: this.state, view: this.buildView, audio: this.audio, panel, toast: (t) => this.hud.toast(t), hints: () => this.settings.get().hints !== 'off' });
+    this.rig = new RigController({ state: this.state, view: this.buildView, audio: this.audio, toast: (t) => this.hud.toast(t), hints: () => this.settings.get().hints !== 'off' });
+    this.rigWorld = new RigWorld({ state: this.state, interaction: this.interaction, carry: this.carry, items, machine: this.machine, rig: this.rig, audio: this.audio, toast: (t) => this.hud.toast(t), camera: this.camera, openMonitor: () => this.setOverlay('monitor') });
+    this.scene.add(this.rigWorld.root);
+    this.rig.syncWiring();
     this.monitor = new MonitorApp(root, {
       snapshot: () => ({ rig: this.state.rig, res: this.rig.res, on: this.rig.on, t: this.rig.t, m: this.state.build, parts: this.state.parts, biosLines: this.rig.biosLines(), stressRunning: this.rig.stressRunning }),
       setRig: (p) => this.rig.setRig(p),
@@ -370,6 +366,7 @@ export class Game {
   }
 
   private itemsView: ItemsView;
+  private rigWorld!: RigWorld;
 
   private machineBlockers(): Aabb[] {
     if (!this.machine.caseDef) return [];
@@ -599,7 +596,8 @@ export class Game {
     this.build.sync(tool);
     this.buildView.tick(dt);
     this.monitor.tick();
-    this.rig.update(dt, this.mode === 'bench' && this.bench.active && this.overlay === 'none');
+    this.rig.update(dt);
+    this.rigWorld.update(dt);
     let bh: Hover | null = null;
     if (canTarget) {
       this.cursor.set(inp.cursorX, inp.cursorY);
@@ -790,6 +788,16 @@ export class Game {
       this.build.invalidate();
     },
     setRig: (p: Partial<SaveGame['rig']>): void => this.rig.setRig(p),
+    /** Runs the first usable E action of an interactable (like pressing E on it). */
+    act: (id: string): boolean => {
+      const a = this.interaction.get(id)?.actions.find((x) => x.key === 'E' && (x.enabled?.() ?? true));
+      a?.run();
+      return !!a;
+    },
+    rotateMachine: (yaw: number): void => {
+      this.state.bench.yaw = yaw;
+    },
+    rigInfo: (): { rig: SaveGame['rig']; wires: number; monitorOn: boolean; held: string | null } => ({ rig: { ...this.state.rig }, wires: this.state.wires.length, monitorOn: this.state.monitor.on, held: this.state.heldId }),
     pressPower: (): void => this.rig.press(),
     bootInfo: (): { on: boolean; screen: string | undefined; qcode: string | undefined } => ({ on: this.rig.on, screen: this.rig.res?.screen, qcode: this.rig.res?.qcode }),
     setFaults: (f: string[]): void => {

@@ -16,9 +16,11 @@ export interface Rig {
   monitorCable: 'none' | 'hdmi' | 'dp';
   monitorPort: 'gpu' | 'mobo';
   monitorSource: 'hdmi' | 'dp';
+  /** The monitor is plugged in and switched on (a dark monitor shows nothing, but the PC still boots). */
+  monitorPower?: boolean;
 }
 
-export const RIG_DEFAULT: Rig = { keyboard: true, mouse: true, lan: false, usb: 'none', ac: false, psuSwitch: false, monitorCable: 'none', monitorPort: 'gpu', monitorSource: 'hdmi' };
+export const RIG_DEFAULT: Rig = { keyboard: false, mouse: false, lan: false, usb: 'none', ac: false, psuSwitch: false, monitorCable: 'none', monitorPort: 'gpu', monitorSource: 'hdmi', monitorPower: false };
 
 export type Screen = 'off' | 'no-signal' | 'wrong-input' | 'no-boot' | 'os' | 'installer' | 'memtest';
 

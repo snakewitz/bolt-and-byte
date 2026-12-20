@@ -1,7 +1,7 @@
 {
   "name": "bolt-and-byte-app",
   "productName": "Bolt & Byte",
-  "version": "0.1.0",
+  "version": "0.12.0",
   "description": "First-person PC repair shop simulator",
   "main": "main.cjs",
   "private": true,
@@ -16,9 +16,23 @@
   "build": {
     "appId": "dev.boltandbyte.game",
     "productName": "Bolt & Byte",
-    "files": ["main.cjs", "www/**/*", "icon.png"],
-    "directories": { "output": "release" },
-    "win": { "icon": "icon.ico", "target": ["portable"], "artifactName": "BoltAndByte-${version}.exe" },
-    "portable": { "artifactName": "BoltAndByte-${version}.exe" }
+    "files": [
+      "main.cjs",
+      "www/**/*",
+      "icon.png"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "icon": "icon.ico",
+      "target": [
+        "portable"
+      ],
+      "artifactName": "BoltAndByte-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "BoltAndByte-${version}.exe"
+    }
   }
 }

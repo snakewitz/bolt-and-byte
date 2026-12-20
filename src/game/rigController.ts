@@ -1,8 +1,8 @@
 import { simulateBoot, type BootResult, type Rig } from '../sim/boot/boot';
+import { deriveRig } from '../sim/rig/wiring';
 import { mountedDef, slotsFor } from '../sim/machine/layout';
 import type { SaveGame } from '../sim/core/save';
 import type { CpuDef, GpuDef, RamDef, StorageDef } from '../sim/parts/types';
-import type { PowerPanel } from '../ui/powerPanel';
 import type { AudioManager } from './audio';
 import type { BuildView } from './buildView';
 
@@ -10,7 +10,6 @@ export interface RigDeps {
   state: SaveGame;
   view: BuildView;
   audio: AudioManager;
-  panel: PowerPanel;
   toast: (t: string) => void;
   hints: () => boolean;
 }
@@ -46,6 +45,14 @@ export class RigController {
       this.off();
       this.d.toast('The PC was switched off so you do not damage anything while working on it');
     }
+    this.refresh();
+  }
+
+  /** Recompute the plug-related rig fields from the cables and monitor buttons. */
+  syncWiring(): void {
+    const s = this.d.state;
+    Object.assign(s.rig, deriveRig(s.rig, s.wires, s.monitor));
+    if (this.on && (!s.rig.ac || !s.rig.psuSwitch)) this.off();
     this.refresh();
   }
 
@@ -107,7 +114,7 @@ export class RigController {
     return lines;
   }
 
-  update(dt: number, benchVisible: boolean): void {
+  update(dt: number): void {
     if (this.on) {
       this.t += dt;
       if (this.stressLeft > 0) {
@@ -133,7 +140,5 @@ export class RigController {
     this.d.view.spin = alive && !!this.res && (this.res.caseFans || this.res.cpuFan);
     this.d.audio.setFan(this.d.view.spin, this.stress ? 1 : 0, this.stress && alive && !!this.d.state.build.mounts['pcie-0']);
     this.d.view.setPower(r, this.on);
-    this.d.panel.show(benchVisible);
-    if (benchVisible) this.d.panel.render({ rig: this.d.state.rig, biosLines: this.biosLines(), res: this.res, on: this.on && !(this.res?.shutdown && this.t > 1.2), t: this.t, hints: this.d.hints(), stressRunning: this.stressRunning });
   }
 }

@@ -114,7 +114,7 @@ export class MonitorApp {
       case 'cmos': s.m.bios = { xmp: false }; this.note = 'CMOS cleared: settings reset to defaults.'; this.c.changed(); break;
       case 'usb': this.c.setRig({ usb: v as Rig['usb'] }); break;
       case 'app': this.app = (v || null) as App | null; this.note = ''; break;
-      case 'install': return this.work('Installing Bolt OS...', 3000, () => { const d = this.drive(); if (d) installOs(d); this.note = 'Installation complete. Take out the USB stick in the PC panel and restart.'; });
+      case 'install': return this.work('Installing Bolt OS...', 3000, () => { const d = this.drive(); if (d) installOs(d); this.note = 'Installation complete. Take out the USB stick (front port of the case), then restart with the power button.'; });
       case 'memtest': return this.work('Testing memory...', 2500, () => { this.note = ramTest(s.m, s.parts).text; });
       case 'driver': return this.work(`Installing ${DRIVER_LABEL[v as DriverId]}...`, 1500, () => { const d = this.drive(); if (d) installDriver(d, v as DriverId); });
       case 'bench': return this.work('Running benchmark...', 2200, () => { this.bench = s.res ? benchmark(s.m, s.parts, s.res) : null; });
@@ -130,14 +130,14 @@ export class MonitorApp {
     const s = this.c.snapshot();
     this.lastKey = this.key(s);
     const top = this.el.querySelector('.mon-top')!;
-    top.innerHTML = `<button data-a="power">Power button</button><button data-a="bios"${s.rig.keyboard ? '' : ' disabled'}>${this.bios ? 'Exit BIOS' : 'BIOS (Del)'}</button><span class="mon-fill"></span><button data-a="close">Close (Esc)</button>`;
+    top.innerHTML = `<button data-a="bios"${s.rig.keyboard ? '' : ' disabled'}>${this.bios ? 'Exit BIOS' : 'BIOS (Del)'}</button><span class="mon-fill"></span><button data-a="close">Close (Esc)</button>`;
     this.body.innerHTML = this.content(s);
   }
 
   private content(s: MonitorSnapshot): string {
     const src = s.rig.monitorSource === 'hdmi' ? 'HDMI 1' : 'DisplayPort 1';
     const osd = (t: string): string => `<div class="mon-black"><div class="mon-osd">${t}</div></div>`;
-    if (!s.rig.ac || !s.on || !s.res || s.res.screen === 'off') return osd(`No signal<br><small>${src}</small>`);
+    if (!s.rig.ac || !s.rig.monitorPower || !s.on || !s.res || s.res.screen === 'off') return osd(`No signal<br><small>${src}</small>`);
     const sc = s.res.screen;
     if (sc === 'no-signal') return osd(`No signal<br><small>${src}</small>`);
     if (sc === 'wrong-input') return osd(`Input not found<br><small>Check the cable type and source (${src})</small>`);
@@ -145,7 +145,7 @@ export class MonitorApp {
     if (this.working) return `<div class="mon-post">${esc(this.working)}<div class="mon-prog"><i></i></div></div>`;
     if (this.bios) return this.biosHtml(s);
     const warn = s.res.warnings.length ? `<br><span class="warn">${s.res.warnings.map(esc).join('<br>')}</span>` : '';
-    if (sc === 'no-boot') return `<div class="mon-post"><b>BOLT-BIOS</b>${warn}<br>${esc(s.res.log.slice(-1)[0] ?? 'No bootable device found.')}<br><br>Insert boot media (PC panel, USB stick) and press any key, or open the BIOS.</div>`;
+    if (sc === 'no-boot') return `<div class="mon-post"><b>BOLT-BIOS</b>${warn}<br>${esc(s.res.log.slice(-1)[0] ?? 'No bootable device found.')}<br><br>Plug in a USB stick with boot media (front USB port, sticks are in the USB drawer) or open the BIOS.</div>`;
     if (sc === 'installer') return this.installerHtml(s);
     if (sc === 'memtest') return `<div class="mon-post"><b>MemTester 5</b><br>${this.note ? esc(this.note) : 'Ready.'}<br><br>${s.rig.keyboard ? '<button data-a="memtest">Start test</button>' : 'No keyboard detected: cannot start.'}</div>`;
     return this.osHtml(s, warn);
@@ -169,7 +169,7 @@ export class MonitorApp {
     const sw = d ? swOf(d) : null;
     const low = sw && !sw.drivers.gpu;
     const bar = `<div class="mon-bar">Bolt OS \u00b7 CPU ${s.res!.cpuTempC}\u00b0C \u00b7 ${s.res!.powerW} W${low ? ' \u00b7 640x480 (basic display)' : ''}${warn ? ' \u00b7 <span class="warn">POST warning (see BIOS)</span>' : ''}</div>`;
-    if (!s.rig.mouse) return `<div class="mon-os${low ? ' low' : ''}">${bar}<div class="mon-desk"><div class="mon-pop">No mouse detected. Plug in a mouse (PC panel).</div></div></div>`;
+    if (!s.rig.mouse) return `<div class="mon-os${low ? ' low' : ''}">${bar}<div class="mon-desk"><div class="mon-pop">No mouse detected. Plug the mouse in with a USB cable.</div></div></div>`;
     const tiles = APPS.map((a) => `<button class="mon-tile" data-a="app" data-v="${a.id}"><span>${a.icon}</span>${a.name}</button>`).join('');
     const spam = sw?.malware ? '<div class="mon-pop bad">CONGRATULATIONS! You won a free prize! Click here!!!</div>' : '';
     const win = this.app ? `<div class="mon-win"><div class="mon-wt">${APPS.find((a) => a.id === this.app)!.name}<button data-a="app" data-v="">x</button></div>${this.appHtml(s, d)}</div>` : '';

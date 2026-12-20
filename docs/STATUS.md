@@ -77,9 +77,17 @@
 - Tablet Catalog tab now lists all 115 parts by category (was a placeholder).
 - Docs: `docs/EXTENDING.md` (parts, faults, tools, perks, devices, Windows app) and `docs/PUBLISHING.md` (brand swap list, licenses, identity points).
 
+## Done (v0.12.0, after P11: physical wiring + version display)
+- The old "PC panel" is gone. Everything is physical now (`src/game/rigWorld.ts`, rules in `src/sim/rig/wiring.ts`, save v8 with `wires` + `monitor`): monitor with power/input buttons and a live screen texture, keyboard, mouse, power strip and network socket on the bench wall, a cable cabinet (power/HDMI/DisplayPort/LAN/USB boxes), a labelled USB drawer (OS installer, driver pack, memory test), and real ports on the case (front: power button + USB; rear: PSU inlet + switch, board I/O, graphics card outputs; they only exist while the part is installed).
+- Cable flow: E on a box = take cable, E on a port = plug first end, E on the second port = plug second end (Q drops it, E on a plugged port = unplug and hold it). Wrong cable/port combinations are refused with a reason. `deriveRig()` turns the cables into the old `Rig` fields, so boot/software rules are unchanged. Old saves start unplugged.
+- Monitor: E on the screen opens the full-screen PC app (only if powered and on). The full-screen app no longer has a power button.
+- Version display in the pause menu (`src/version.ts`): "v0.12.0 · build <sha> · date" plus a check against `version.json` on the website ("newest version" / "newer version available" + Reload). `vite.config.ts` emits `version.json`; bump `version` in `package.json` and `app/package.json` for each release.
+- Test hooks: `testApi.act(id)`, `rotateMachine`, `rigInfo`; smoke test wires a PC through the real interactions and takes a rear screenshot (`3b-rear-cabled.png`).
+- Known limits: the monitor's ports are on its stand base (front), cables are simple sagging tubes (no collisions/untangling), port hit boxes are small on the case rear (rotate the PC with LMB drag, F lays it down), keyboard/mouse need a USB cable each, LMB does not plug (use E), no cable-length limit.
+
 ## RESUME HERE (for the next session)
 - All planned phases (P0-P11) are done. Next: the user's playtest feedback (paste as "Feedback from playtest: ..."), then polish/bugfixes. Open candidates: BIOS flash minigame, new part categories (Wi-Fi/sound cards, optical drives, RGB), contact shadows/visual polish, real 60 fps measurement on the user's PC (F3), console devices as real jobs.
-- State of the repo: everything is committed and pushed to `main`; checks (typecheck, 161 tests, build, smoke) pass. Live page updates automatically after each push.
+- State of the repo: everything is committed and pushed to `main`; checks (typecheck, 168 tests, build, smoke) pass. Live page updates automatically after each push.
 - Playtest checklist (P4-P6): 1) Walk in, wait for a customer (or Tab > Job > skip time), press E on them, accept. 2) Bench: find the fault (power panel, loupe, PSU tester, BIOS/OS screens), fix it, send a quote in Tab > Job, "Repair done", wait/skip, E on the returning customer to get paid. 3) Tie cables with E on a plugged cable (tidiness in Build tab). 4) Replace a drive: install the OS from the "Bolt OS installer" stick, then drivers. 5) Benchmark before/after enabling XMP in the BIOS.
 - Not done yet (candidates for later): BIOS flash minigame / brick risk, USB-device enumeration beyond keyboard/mouse, cable-tie 3D visuals, in-OS file system, hint charges. The crate is still free; marketplace comes in P9.
 - Flaky-test note: the smoke test waits for walking customers (timeouts 40 s); a rare timeout is usually timing, rerun once.

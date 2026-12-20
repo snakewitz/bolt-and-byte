@@ -4,7 +4,7 @@ import { MACHINE, machineAabb, panelAabb } from '../src/sim/world/bench';
 import { canPickUp, carrySpeedFactor, inReach } from '../src/sim/world/carry';
 import { aabbOverlap, findPlacement, footprint, itemAabb, quantizeRot, type Aabb, type Surface } from '../src/sim/world/placement';
 import { daylight, dayNumber, formatClock, isShopOpen } from '../src/sim/core/time';
-import { deserialize, newGame } from '../src/sim/core/save';
+import { SAVE_VERSION, deserialize, newGame } from '../src/sim/core/save';
 
 const counter: Surface = { id: 'counter', minX: -2, maxX: 0, minZ: 0.4, maxZ: 1.2, y: 1 };
 const small = ITEM_KINDS['parts-box-s']!;
@@ -116,7 +116,7 @@ describe('save migration', () => {
   it('upgrades a v1 save with defaults and keeps the player position', () => {
     const v1 = { version: 1, savedAt: 1, rngState: 5, gameMinutes: 700, player: { x: 1, y: 0, z: 2, yaw: 0.5, pitch: 0 }, money: 50, world: {} };
     const s = deserialize(JSON.stringify(v1));
-    expect(s.version).toBe(7);
+    expect(s.version).toBe(SAVE_VERSION);
     expect(s.items.length).toBeGreaterThan(0);
     expect(s.build.caseUid).toBeNull();
     expect(s.screwBin.mobo).toBeGreaterThan(0);

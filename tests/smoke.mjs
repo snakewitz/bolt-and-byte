@@ -97,8 +97,28 @@ try {
   await shot('3a-closeup');
   await api('autoCable');
   await api('installSoftware');
-  await api('setRig', { ac: true, psuSwitch: true, monitorCable: 'hdmi', monitorPort: 'gpu', monitorSource: 'hdmi' });
-  await api('pressPower');
+  // Wire everything up with the real interactions: take a cable from its box, plug both ends, flip switches, press the button.
+  const plug = async (box, a, b) => {
+    check(await api('act', `disp:${box}`), `take ${box}`);
+    check(await api('act', `port:${a}`), `plug ${a}`);
+    check(await api('act', `port:${b}`), `plug ${b}`);
+    check((await api('held')) === null, `cable ${box} should be used up after plugging ${a} -> ${b}`);
+  };
+  await plug('cable-power', 'strip-0', 'pc-ac');
+  await plug('cable-power', 'strip-1', 'mon-ac');
+  await plug('cable-hdmi', 'pc-hdmi-gpu', 'mon-hdmi');
+  await plug('cable-usb', 'kb-dev', 'pc-usb-0');
+  await plug('cable-usb', 'mouse-dev', 'pc-usb-1');
+  await api('rotateMachine', Math.PI);
+  await api('benchView', 0.8, 0.5, 0.2);
+  await page.waitForTimeout(900);
+  await shot('3b-rear-cabled');
+  await api('rotateMachine', 0);
+  const before = await api('rigInfo');
+  check(before.rig.ac && before.rig.monitorCable === 'hdmi' && before.rig.keyboard && before.rig.mouse && !before.rig.monitorPower, `rig should follow the cables (monitor still off): ${JSON.stringify(before.rig)}`);
+  check(await api('act', 'mon-power'), 'monitor power button');
+  check(await api('act', 'pc-psu-switch'), 'PSU switch');
+  check(await api('act', 'pc-power-btn'), 'case power button');
   await page.waitForTimeout(2800);
   const bi = await api('bootInfo');
   check(bi.on && bi.screen === 'os', `PC should boot to the OS (got ${JSON.stringify(bi)})`);

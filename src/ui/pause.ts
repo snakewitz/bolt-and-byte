@@ -1,4 +1,5 @@
 import type { Quality, Settings, SettingsStore } from '../settings';
+import { checkLatest, describeVersion } from '../version';
 
 interface Callbacks {
   onResume: () => void;
@@ -21,6 +22,7 @@ export class PauseMenu {
     this.el.innerHTML = `<div class="card">
       <h1>Bolt &amp; Byte</h1>
       <p class="sub">PC Repair Shop Simulator</p>
+      <div class="version"><span class="vtext"></span> <span class="vstatus">checking for updates...</span> <button type="button" class="vreload" hidden>Reload</button></div>
       <button type="button" class="primary resume">Click to play</button>
       <div class="menu-row"><button type="button" class="save">Save game</button><button type="button" class="newgame">New game</button></div>
       <div class="menu-row"><button type="button" class="export">Export save</button><button type="button" class="import">Import save</button><input type="file" class="importfile" accept=".json,application/json" hidden></div>
@@ -28,6 +30,21 @@ export class PauseMenu {
       <small class="controls">WASD move &middot; Shift sprint &middot; E interact/pick up &middot; Q or LMB place &middot; R rotate &middot; Space workbench<br>Tab tablet &middot; 1-9/wheel tools &middot; F3 debug &middot; F4 +1 hour &middot; Esc pause</small>
     </div>`;
     root.appendChild(this.el);
+    this.el.querySelector('.vtext')!.textContent = describeVersion();
+    const vstatus = this.el.querySelector<HTMLElement>('.vstatus')!;
+    const vreload = this.el.querySelector<HTMLButtonElement>('.vreload')!;
+    vreload.addEventListener('click', () => location.reload());
+    // Automated test browsers skip the network check (keeps the smoke test independent of the website).
+    if (navigator.webdriver) vstatus.textContent = '';
+    else void checkLatest().then((r) => {
+      if (r.state === 'latest') vstatus.textContent = '\u2714 newest version';
+      else if (r.state === 'update') {
+        vstatus.textContent = `\u2B06 newer version ${r.version} available`;
+        vstatus.classList.add('new');
+        vreload.hidden = location.protocol === 'bolt:';
+        if (location.protocol === 'bolt:') vstatus.textContent += ' (play on the website or rebuild the app)';
+      } else vstatus.textContent = '(could not check for updates)';
+    });
     this.resumeBtn = this.el.querySelector('.resume')!;
     this.resumeBtn.addEventListener('click', () => {
       cb.onClick();
