@@ -34,6 +34,23 @@ class Merger {
     if (axis === 'x') g.rotateZ(Math.PI / 2);
     this.push(k, g.translate(x, y, z));
   }
+  geo(k: MatKey, g: THREE.BufferGeometry): void {
+    this.push(k, g);
+  }
+  /** A 120 mm case fan: frame, hub, blades and an RGB ring. Axis along z, `dir` = which way it faces. */
+  fan(cx: number, cy: number, cz: number, glow: boolean): void {
+    const r = 0.06;
+    this.box('trim', 0.12, 0.006, 0.025, cx, cy + r - 0.003, cz);
+    this.box('trim', 0.12, 0.006, 0.025, cx, cy - r + 0.003, cz);
+    this.box('trim', 0.006, 0.108, 0.025, cx - r + 0.003, cy, cz);
+    this.box('trim', 0.006, 0.108, 0.025, cx + r - 0.003, cy, cz);
+    this.ring(glow ? 'led' : 'dark', 0.054, 0.0012, cx, cy, cz + 0.0125);
+    this.cyl('steel', 0.016, 0.014, 'z', cx, cy, cz, 16);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      this.geo('cover', new THREE.BoxGeometry(0.036, 0.014, 0.0016).translate(0.034, 0, 0).rotateZ(a).rotateX(0.0).translate(cx, cy, cz));
+    }
+  }
   ring(k: MatKey, r: number, tube: number, x: number, y: number, z: number): void {
     this.push(k, new THREE.TorusGeometry(r, tube, 6, 28).translate(x, y, z));
   }
@@ -55,6 +72,8 @@ function put(parent: THREE.Object3D, o: THREE.Object3D, x: number, y: number, z:
   if (face === 'rear') o.rotation.y = Math.PI;
   parent.add(o);
 }
+
+const WALL_IN = 0.012;
 
 export interface DetailInput {
   c: CaseDef;
@@ -147,6 +166,13 @@ export function buildCaseDetail(inp: DetailInput): THREE.Group {
   if (zg < dd / 2 - 0.03) for (const v of [60, 150, 240]) {
     m.box('rubber', 0.0008, 0.06, 0.014, w / 2 - 0.0125, yAt(v), zg);
   }
+
+  // ---------- interior: case fans ----------
+  if (inp.mobo) {
+    const fy = yAt(-6) + 0.07;
+    if (fy + 0.06 < h / 2 - WALL_IN) m.fan(plane - 0.022, fy, -dd / 2 + WALL_IN + 0.0125, false);
+  }
+  if (dd >= 0.43) for (const fy of [h / 2 - 0.09, h / 2 - 0.215]) if (fy - 0.06 > -h / 2 + 0.1) m.fan(0.0, fy, dd / 2 - 0.018 - 0.0125, true);
   m.build(g);
   return g;
 }

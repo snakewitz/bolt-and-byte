@@ -89,6 +89,7 @@
 ## Done (v0.13.0: realism + real cables)
 - Keyboard and mouse are always connected (USB leads to the monitor hub, decorative); the monitor's power cord is permanently plugged into the strip. No USB cable kind any more (`wiring.ts`, SAVE v8 migration keeps keyboard/mouse true).
 - Cables are real: carried as a coil with plugs (`models/ports.ts` `cableCoil`), a sagging tube follows the hand after the first end is plugged, finished wires have plug models (HDMI, DP, RJ45, mains, C13) at both ends. USB sticks are real stick models.
+- Interior: 120 mm case fans (rear exhaust, two lit front intakes) appear when the case is large enough.
 - Detailed sockets (HDMI, DP, USB-A/C, RJ45 with LEDs, C14, schuko, audio) via `ports.ts`; case exterior detail in `models/caseDetail.ts` (rear I/O shield, slot covers, GPU bracket, PSU plate, fan grille, thumbscrews, front intake slats, power button with LED ring, front I/O, top vents, tray grommets), merged per material (smoke draw calls ~700, budget 900).
 
 ## Done (PartPort store redesign)
