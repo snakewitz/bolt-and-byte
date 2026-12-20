@@ -1,6 +1,6 @@
 # Status
 
-**Current phase:** P10 complete (compact slice). Next: P11 - see `docs/prompts/2_PHASE_PROMPTS.md`.
+**Current phase:** P11 complete (compact slice). All planned phases are done; next = playtest feedback / polish - see `docs/prompts/2_PHASE_PROMPTS.md`.
 
 ## Done (P0 + P1)
 - P0: Vite + TS strict + Three.js + Vitest, GitHub Pages auto-deploy (Pages source must be "GitHub Actions"), seeded Rng, EventBus, settings store, F3 debug overlay.
@@ -71,9 +71,15 @@
 - Performance check: full build on the bench = ~395 draw calls, ~18k triangles (smoke test asserts < 900 calls). Quality presets (shadow size, pixel ratio, render scale) exist since P0.
 - Not built: new part categories (Wi-Fi/sound/capture cards, optical drives, ARGB strips, DDR3 retro parts), extra case/GPU shell variety beyond the existing procedural styles, contact shadows. An actual 60 fps measurement on the user's PC is still pending (use F3 for the FPS counter).
 
+## Done (P11, compact)
+- Windows app: Electron shell in `app/` (`main.cjs` serves the built game through a private `bolt://` address, window 1280x720, F11 fullscreen, saves in `%APPDATA%\BoltAndByte`). `build-release.bat` -> `app/release/BoltAndByte-0.1.0.exe` (portable single file). Generated icon (`app/icon.png/.ico`). `BOLT_TARGET=app` makes Vite use relative paths; the web build is unchanged. Verified here: the app shell runs under Electron 33 + Xvfb, the game starts, localStorage works. NOT verified: the actual `.exe` packaging (needs Windows; first run downloads ~150 MB).
+- Second device type proof of concept behind feature flag `console` (`src/flags.ts`; enable with `?flags=console`): data-driven handheld console (3 parts, 3 faults), generic mount/boot code in `src/sim/devices/`, tablet tab "Console (beta)". 7 tests; the PC core is untouched.
+- Tablet Catalog tab now lists all 115 parts by category (was a placeholder).
+- Docs: `docs/EXTENDING.md` (parts, faults, tools, perks, devices, Windows app) and `docs/PUBLISHING.md` (brand swap list, licenses, identity points).
+
 ## RESUME HERE (for the next session)
-- Next step: **P11** (Windows packaging, second device type proof of concept, docs/EXTENDING.md, docs/PUBLISHING.md) from `docs/prompts/2_PHASE_PROMPTS.md`. Say "P11 starten" and paste playtest feedback. Nothing else is required from the user.
-- State of the repo: everything is committed and pushed to `main`; checks (typecheck, 120 tests, build, smoke) pass. Live page updates automatically after each push.
+- All planned phases (P0-P11) are done. Next: the user's playtest feedback (paste as "Feedback from playtest: ..."), then polish/bugfixes. Open candidates: BIOS flash minigame, new part categories (Wi-Fi/sound cards, optical drives, RGB), contact shadows/visual polish, real 60 fps measurement on the user's PC (F3), console devices as real jobs.
+- State of the repo: everything is committed and pushed to `main`; checks (typecheck, 161 tests, build, smoke) pass. Live page updates automatically after each push.
 - Playtest checklist (P4-P6): 1) Walk in, wait for a customer (or Tab > Job > skip time), press E on them, accept. 2) Bench: find the fault (power panel, loupe, PSU tester, BIOS/OS screens), fix it, send a quote in Tab > Job, "Repair done", wait/skip, E on the returning customer to get paid. 3) Tie cables with E on a plugged cable (tidiness in Build tab). 4) Replace a drive: install the OS from the "Bolt OS installer" stick, then drivers. 5) Benchmark before/after enabling XMP in the BIOS.
 - Not done yet (candidates for later): BIOS flash minigame / brick risk, USB-device enumeration beyond keyboard/mouse, cable-tie 3D visuals, in-OS file system, hint charges. The crate is still free; marketplace comes in P9.
 - Flaky-test note: the smoke test waits for walking customers (timeouts 40 s); a rare timeout is usually timing, rerun once.
@@ -84,7 +90,6 @@
 - Pockets/tray for small extra items are not implemented (one held item at a time).
 - Hotbar tools 1-8 work (hands, PH1, PH2, hex, air, PSU tester, ESD strap placeholder, loupe); multimeter is a placeholder. Furniture interactions are mostly toasts.
 - The crate is free test stock; the paid PartPort marketplace arrives in P9. Cables are not modelled yet (P3).
-- Music slider/generator is not included yet (planned P10).
 - Pointer lock quirk: after leaving the pause menu with Esc, Chrome may need one extra click on Resume.
 - F4 = debug +1 hour.
 

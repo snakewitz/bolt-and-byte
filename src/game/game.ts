@@ -49,6 +49,11 @@ import { JobController } from './jobController';
 import { ItemsView } from './itemsView';
 import { GameLoop } from './loop';
 import { PlayerController } from './player';
+import '../data/devices';
+import { readFlags } from '../flags';
+import { availableDevices } from '../sim/devices/device';
+import type { DeviceState } from '../sim/devices/types';
+import { renderDeviceLab } from '../ui/deviceLab';
 import { buildShop, type Shop } from './shop';
 import { BenchController } from './workbench';
 
@@ -316,6 +321,9 @@ export class Game {
       click: () => this.audio.uiClick(),
       close: () => this.setOverlay('none'),
     });
+    // Feature-flagged proof of concept: a second device type (see docs/EXTENDING.md).
+    const labHolder: { dev: DeviceState | null } = { dev: null };
+    for (const type of availableDevices(readFlags(localStorage, location.search))) this.tablet.setExtraTab('Console (beta)', (body) => renderDeviceLab(body, type, labHolder));
     this.crate = new CrateOverlay(root, (id) => this.takePart(id));
     this.jobs = new JobController({
       state: this.state,

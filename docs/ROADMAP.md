@@ -11,4 +11,4 @@
 - [x] **P8** Economy & progression (XP, perks, tool tiers, shop upgrades, save polish)
 - [x] **P9** PartPort marketplace, deliveries, used-parts trade, full customer system
 - [x] **P10** Content expansion (100+ parts), audio & visual polish, performance pass
-- [ ] **P11** Packaging as standalone Windows app; refactor check for future device types
+- [x] **P11** Packaging as standalone Windows app; refactor check for future device types

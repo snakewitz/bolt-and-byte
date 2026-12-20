@@ -3,3 +3,6 @@ dist
 tests/out
 *.log
 .DS_Store
+app/node_modules
+app/www
+app/release

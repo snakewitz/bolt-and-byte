@@ -170,6 +170,16 @@ try {
   await shot('5-pause');
   await api('overlay', 'tablet');
   await shot('6-tablet');
+  // The catalog tab lists the whole catalog; the console tab is hidden unless its feature flag is on.
+  check(!(await page.locator('.tablet button[data-tab="extra"]').count()), 'console tab must be hidden by default');
+  await page.locator('.tablet button[data-tab="catalog"]').click();
+  check((await page.locator('.tablet-body details').count()) >= 8, 'catalog tab should list the part categories');
+  const flagPage = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  flagPage.on('pageerror', (e) => errors.push(String(e)));
+  await flagPage.goto(url + '?flags=console', { waitUntil: 'load' });
+  await flagPage.waitForFunction(() => !!window.__game, null, { timeout: 30000 });
+  check((await flagPage.locator('.tablet button[data-tab="extra"]').count()) === 1, 'console tab should appear with ?flags=console');
+  await flagPage.close();
 
   if (errors.length) fail.push('Console errors:\n' + errors.join('\n'));
   if (fail.length) {

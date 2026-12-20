@@ -1,4 +1,5 @@
 import { FAULTS } from '../data/faults';
+import { CATEGORY_LABELS, PART_CATALOG } from '../data/parts';
 import { DIAGNOSIS_FEE, quoteTotal, type Job, type Quote } from '../sim/jobs/jobs';
 
 /** The shop tablet (Tab): Job / Build / Notes / Catalog tabs. */
@@ -46,7 +47,8 @@ export interface BuildLine {
 export class Tablet {
   private el: HTMLDivElement;
   private body: HTMLDivElement;
-  private tab: 'job' | 'build' | 'perks' | 'shop' | 'market' | 'notes' | 'catalog' = 'job';
+  private tab: 'job' | 'build' | 'perks' | 'shop' | 'market' | 'notes' | 'catalog' | 'extra' = 'job';
+  private extra: ((body: HTMLElement) => void) | null = null;
   private mkSub: 'browse' | 'orders' | 'sell' = 'browse';
   private mkCat = 'all';
   private mkQuery = '';
@@ -73,6 +75,19 @@ export class Tablet {
         this.render();
       }),
     );
+  }
+
+  /** Adds a feature-flagged tab (see src/flags.ts). */
+  setExtraTab(label: string, render: (body: HTMLElement) => void): void {
+    this.extra = render;
+    const b = document.createElement('button');
+    b.dataset['tab'] = 'extra';
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      this.tab = 'extra';
+      this.render();
+    });
+    this.el.querySelector('.tablet-close')!.before(b);
   }
 
   show(v: boolean, tab?: 'job' | 'shop'): void {
@@ -288,6 +303,25 @@ export class Tablet {
     this.body.appendChild(msg);
   }
 
+  private renderCatalog(): void {
+    this.body.innerHTML = '<h2>Parts catalog</h2><p class="muted">Every part that exists in the game, with its list price (PartPort prices vary).</p>';
+    for (const [cat, label] of Object.entries(CATEGORY_LABELS)) {
+      const parts = PART_CATALOG.filter((p) => p.category === cat);
+      if (parts.length === 0) continue;
+      const det = document.createElement('details');
+      const sum = document.createElement('summary');
+      sum.textContent = `${label} (${parts.length})`;
+      det.appendChild(sum);
+      for (const p of parts) {
+        const row = document.createElement('div');
+        row.className = 'build-line ok';
+        row.textContent = `${p.name} - ${p.price} $`;
+        det.appendChild(row);
+      }
+      this.body.appendChild(det);
+    }
+  }
+
   private render(): void {
     this.el.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset['tab'] === this.tab));
     this.body.replaceChildren();
@@ -307,8 +341,10 @@ export class Tablet {
         d.textContent = l.text;
         this.body.appendChild(d);
       }
+    } else if (this.tab === 'extra') {
+      this.extra?.(this.body);
     } else if (this.tab === 'catalog') {
-      this.body.innerHTML = '<h2>Parts catalog</h2><p class="muted">The searchable parts catalog (CPUs, RAM, GPUs ...) arrives with the parts update.</p>';
+      this.renderCatalog();
     } else {
       const ta = document.createElement('textarea');
       ta.placeholder = 'Write your own notes here. They are saved with the game.';
