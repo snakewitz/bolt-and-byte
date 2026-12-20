@@ -86,6 +86,12 @@
 - Follow-up in the same version: monitor ports moved to a connection block on the stand's right side, cable lengths (power 1.8 m, HDMI/DP 1.5 m, LAN 3 m, USB 1.2 m; too short = refused, over-stretched = pulled out, slack makes the cable sag), LMB works like E on ports and cable boxes, bigger case ports, T turns the PC around smoothly, app shows "Open website" instead of Reload.
 - Known limits: cables do not collide with objects or tangle, keyboard/mouse each need a USB cable (by design).
 
+## Done (PartPort store redesign)
+- The shop computer (E) now opens a full-screen Amazon-style store, "PartPort" (`src/ui/partport.ts` + `partportPages.ts`, pure data in `src/sim/market/storefront.ts`): header with search + department dropdown, balance, orders and cart; department bar; home page with banner, category tiles, deals and best sellers; result pages with sidebar filters (department, brand, price, rating, used) and sorting; product pages with big photo, star rating, "About this item", buy box, other sellers, technical details and customer reviews; cart with checkout (needs the shop computer), orders/returns, "Sell your parts", and "Workshop & Supplies" (the former tablet shop: tools, upgrades, supplies).
+- Product photos are the procedural part models rendered to PNG on demand (`src/game/partThumbs.ts`, cached, 3 per frame). Ratings, review counts, badges and reviews are deterministic per part (`productStats`, `reviewsOf`).
+- Tablet: the Shop tab is gone, the PartPort tab just opens the store (browse-only away from the computer). Perks stay in the tablet.
+- Not built: real wish lists, product comparison, per-seller pages, price history.
+
 ## RESUME HERE (for the next session)
 - All planned phases (P0-P11) are done. Next: the user's playtest feedback (paste as "Feedback from playtest: ..."), then polish/bugfixes. Open candidates: BIOS flash minigame, new part categories (Wi-Fi/sound cards, optical drives, RGB), contact shadows/visual polish, real 60 fps measurement on the user's PC (F3), console devices as real jobs.
 - State of the repo: everything is committed and pushed to `main`; checks (typecheck, 168 tests, build, smoke) pass. Live page updates automatically after each push.

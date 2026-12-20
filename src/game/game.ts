@@ -24,8 +24,11 @@ import { Minigames } from '../ui/minigames';
 import { PauseMenu } from '../ui/pause';
 import { RigWorld } from './rigWorld';
 import { MonitorApp } from '../ui/monitorApp';
-import { RETURN_WINDOW_MIN, SELLERS, dayOf, dueOrders, placeOrder, returnOrder, searchMarket, sellPart, sellValue, unpack } from '../sim/market/market';
-import { CATEGORY_LABELS } from '../data/parts';
+import { RETURN_WINDOW_MIN, SELLERS, dayOf, dueOrders, listingsFor, placeOrder, returnOrder, sellPart, sellValue, unpack, type Listing } from '../sim/market/market';
+import { buildRows } from '../sim/market/storefront';
+import { PartPortStore } from '../ui/partport';
+import type { OfferRow } from '../ui/partportPages';
+import { PartThumbs } from './partThumbs';
 import { objective } from '../sim/progress/tutorial';
 import { buyItem, buyPerk, dailyUpkeep, effects, perkPoints, price } from '../sim/progress/progress';
 import { PERKS, SHOP_ITEMS, BRANCH_LABEL } from '../data/perks';
@@ -61,7 +64,7 @@ export interface GameEvents {
   interact: { id: string };
 }
 
-type Overlay = 'none' | 'pause' | 'tablet' | 'crate' | 'dialog' | 'monitor';
+type Overlay = 'none' | 'pause' | 'tablet' | 'crate' | 'dialog' | 'monitor' | 'store';
 
 const QUALITY: Record<Quality, { shadowMap: number; pixelRatioCap: number }> = {
   low: { shadowMap: 1024, pixelRatioCap: 1 },
@@ -182,25 +185,36 @@ export class Game {
       }),
       buyPerk: (id) => buyPerk(this.state, id),
       buyItem: (id) => buyItem(this.state, id),
-    }, {
+    }, { open: () => this.openStore(false) });
+    const offerRow = (l: Listing): OfferRow => ({ id: l.id, partId: l.partId, seller: l.seller.name, kind: l.seller.kind, rating: l.seller.rating, grade: l.grade, price: Math.round(l.price * effects(this.state).priceMul), hours: l.hours, reviews: l.reviews });
+    const thumbs = new PartThumbs(this.models);
+    this.store = new PartPortStore(root, {
       money: () => this.state.money,
       atComputer: () => this.atComputer,
-      categories: () => Object.entries(CATEGORY_LABELS).map(([id, label]) => ({ id, label })),
-      search: (cat, q) =>
-        searchMarket(dayOf(this.state.gameMinutes), cat, q).map((r) => ({
-          part: r.part,
-          listings: r.listings.map((l) => ({ id: l.id, seller: l.seller.name, kind: l.seller.kind, rating: l.seller.rating, grade: l.grade, price: Math.round(l.price * effects(this.state).priceMul), hours: l.hours, reviews: l.reviews })),
-        })),
+      rows: () => buildRows(dayOf(this.state.gameMinutes), effects(this.state).priceMul),
+      offers: (partId) => listingsFor(dayOf(this.state.gameMinutes), partId).map(offerRow),
+      offer: (id) => {
+        const [day, partId] = id.split(':');
+        return Number(day) === dayOf(this.state.gameMinutes) && partId ? (listingsFor(Number(day), partId).map(offerRow).find((o) => o.id === id) ?? null) : null;
+      },
+      thumb: (partId) => thumbs.get(getPart(partId)),
+      buy: (id) => placeOrder(this.state, id, this.rng).msg,
       orders: () =>
         this.state.orders.slice().reverse().map((o) => ({
           id: o.id,
           name: getPart(o.partId).name,
+          partId: o.partId,
           seller: SELLERS.find((x) => x.id === o.seller)?.name ?? o.seller,
           price: o.price,
           status: o.status,
           eta: `${Math.max(1, Math.ceil((o.readyAt - this.state.gameMinutes) / 60))} h`,
           canReturn: (o.status === 'arrived' || o.status === 'unpacked') && this.state.gameMinutes <= o.readyAt + RETURN_WINDOW_MIN,
         })),
+      returnOrder: (id) => {
+        const res = returnOrder(this.state, id, new Set(this.state.items.map((i) => i.id)));
+        for (const rid of res.remove) this.carry.removeItem(rid);
+        return res.msg;
+      },
       sellables: () =>
         this.state.items
           .filter((i) => this.state.parts[i.id] && i.id !== this.state.heldId)
@@ -208,17 +222,15 @@ export class Game {
             const inst = this.state.parts[i.id]!;
             return { uid: i.id, name: getPart(inst.defId).name, value: sellValue(inst), note: `${inst.origin === 'used' ? 'Used' : 'Looks new'} \u00b7 condition ${Math.round(inst.condition * 100)} %` };
           }),
-      buy: (id) => placeOrder(this.state, id, this.rng).msg,
-      returnOrder: (id) => {
-        const res = returnOrder(this.state, id, new Set(this.state.items.map((i) => i.id)));
-        for (const rid of res.remove) this.carry.removeItem(rid);
-        return res.msg;
-      },
       sell: (uid) => {
         const res = sellPart(this.state, uid);
         if (res.ok) this.carry.removeItem(uid);
         return res.msg;
       },
+      supplies: () => SHOP_ITEMS.map((i) => ({ id: i.id, kind: i.kind, name: i.name, desc: i.desc, price: price(this.state, i), level: i.level, owned: i.kind !== 'supply' && this.state.owned.includes(i.id) })),
+      buySupply: (id) => buyItem(this.state, id),
+      click: () => this.audio.uiClick(),
+      close: () => this.setOverlay('none'),
     });
     this.pause = new PauseMenu(root, this.settings, {
       onResume: () => {
@@ -367,6 +379,7 @@ export class Game {
 
   private itemsView: ItemsView;
   private rigWorld!: RigWorld;
+  private store!: PartPortStore;
 
   private machineBlockers(): Aabb[] {
     if (!this.machine.caseDef) return [];
@@ -453,8 +466,9 @@ export class Game {
   private setOverlay(o: Overlay): void {
     this.overlay = o;
     this.pause.show(o === 'pause', this.started);
-    if (o !== 'tablet') this.atComputer = false;
+    if (o !== 'tablet' && o !== 'store') this.atComputer = false;
     this.tablet.show(o === 'tablet');
+    this.store.show(o === 'store');
     this.crate.show(o === 'crate');
     this.monitor.show(o === 'monitor');
     if (o !== 'none') {
@@ -492,9 +506,12 @@ export class Game {
   }
 
   private openShop(): void {
-    this.atComputer = true;
-    this.tablet.show(true, 'shop');
-    this.setOverlay('tablet');
+    this.openStore(true);
+  }
+
+  private openStore(atComputer: boolean): void {
+    this.atComputer = atComputer;
+    this.setOverlay('store');
   }
 
   private openDoor(): void {
@@ -508,7 +525,7 @@ export class Game {
     if (k.wasPressed('Escape')) {
       if (this.overlay === 'pause' && this.started) this.setOverlay('none');
       else if (this.overlay === 'dialog') this.jobs.cancelDialog();
-      else if (this.overlay === 'tablet' || this.overlay === 'crate' || this.overlay === 'monitor') this.setOverlay('none');
+      else if (this.overlay === 'tablet' || this.overlay === 'crate' || this.overlay === 'monitor' || this.overlay === 'store') this.setOverlay('none');
       else if (this.overlay === 'none' && this.mode === 'bench') this.setOverlay('pause');
     }
     if (k.wasPressed('Tab') && this.started) {
