@@ -38,6 +38,10 @@ export interface SaveGame {
   minigameWins: number;
   /** Cable ties left in the drawer. */
   ties: number;
+  /** Spare CMOS batteries in the drawer. */
+  batteries: number;
+  /** Wearing the ESD wrist strap. */
+  esdOn: boolean;
   nextId: number;
   toolIndex: number;
   notes: string;
@@ -73,6 +77,8 @@ export function newGame(seed: number): SaveGame {
     screwBin: { ...SCREW_BIN_DEFAULT },
     minigameWins: 0,
     ties: 25,
+    batteries: 3,
+    esdOn: false,
     nextId: 1,
     toolIndex: 0,
     notes: '',

@@ -1,5 +1,6 @@
 import { mountedDef, moboOf, slotsFor, type Parts } from '../machine/layout';
 import type { MachineState } from '../machine/types';
+import { getPart } from '../../data/parts';
 import { airflowFactor } from '../machine/tidy';
 import type { CoolerDef, CpuDef, GpuDef, PsuDef, StorageDef } from '../parts/types';
 
@@ -50,9 +51,13 @@ export interface BootResult {
   cpuTempC: number;
   powerW: number;
   log: string[];
+  /** Problems POST reports on screen (e.g. CMOS checksum error). */
+  warnings: string[];
+  /** What you notice the moment you press the button (smell, smoke, click). */
+  warning: string | null;
 }
 
-const blank = (): BootResult => ({ standby: false, powered: false, leds: { cpu: false, dram: false, vga: false, boot: false }, qcode: '--', beeps: [], caseFans: false, cpuFan: false, screen: 'off', shutdown: null, bootDrive: null, cpuTempC: 0, powerW: 0, log: [] });
+const blank = (): BootResult => ({ standby: false, powered: false, leds: { cpu: false, dram: false, vga: false, boot: false }, qcode: '--', beeps: [], caseFans: false, cpuFan: false, screen: 'off', shutdown: null, bootDrive: null, cpuTempC: 0, powerW: 0, log: [], warnings: [], warning: null });
 
 const plugged = (m: MachineState, src: string): string | undefined => m.cables[src];
 const dstUsed = (m: MachineState, dst: string): boolean => Object.values(m.cables).includes(dst);
@@ -61,8 +66,13 @@ export function simulateBoot(inp: BootInput): BootResult {
   const { m, parts, rig } = inp;
   const partFaults = new Set<string>();
   for (const uid of Object.values(m.mounts)) {
-    const fl = parts[uid]?.fault;
-    if (fl) partFaults.add(fl);
+    const inst = parts[uid];
+    const fl = inst?.fault;
+    if (fl === 'esd-damage' && inst) {
+      const cat = getPart(inst.defId).category;
+      const mapped = cat === 'ram' ? 'ram-bad' : cat === 'gpu' ? 'gpu-short' : cat === 'cpu' ? 'cpu-pins' : cat === 'motherboard' ? 'vrm-burnt' : null;
+      if (mapped) partFaults.add(mapped);
+    } else if (fl) partFaults.add(fl);
   }
   const f = (id: string): boolean => inp.faults.includes(id) || partFaults.has(id);
   const r = blank();
@@ -108,7 +118,13 @@ export function simulateBoot(inp: BootInput): BootResult {
     return r;
   }
   // PS_ON -> PSU rails
+  if (f('vrm-burnt')) {
+    r.warning = 'A thin wisp of smoke rises from the board and it smells burnt. Switch it off!';
+    log.push('The board does not start (power stage damaged)');
+    return r;
+  }
   if (f('gpu-short') && mountedDef(m, parts, 'pcie-0')) {
+    r.warning = 'A sharp click, then a burnt smell near the graphics card.';
     r.shutdown = 'PSU protection tripped immediately (short circuit somewhere)';
     log.push(r.shutdown);
     return r;
@@ -116,20 +132,22 @@ export function simulateBoot(inp: BootInput): BootResult {
   r.powered = true;
   const fanCables = Object.entries(m.cables).filter(([s]) => s.startsWith('fan:'));
   r.caseFans = fanCables.length > 0;
-  r.cpuFan = plugged(m, 'cooler:fan') !== undefined && !f('cpu-fan-dead');
+  r.cpuFan = plugged(m, 'cooler:fan') !== undefined && !f('cpu-fan-dead') && !f('fan-dead');
+  if (f('cmos-battery')) r.warnings.push('CMOS checksum error: settings were reset (check the battery)');
   if (f('case-fan-dead')) r.caseFans = false;
   // CPU stage
   const cpu = mountedDef(m, parts, 'cpu') as CpuDef | null;
   const epsOk = dstUsed(m, 'mb:eps8');
   const biosOld = !!cpu && mb.biosGen < cpu.biosGen;
-  if (!cpu || !epsOk || biosOld) {
+  if (!cpu || !epsOk || biosOld || f('cpu-pins')) {
     r.leds.cpu = true;
     r.qcode = '00';
-    log.push(!cpu ? 'No CPU installed' : !epsOk ? 'No CPU power (EPS cable missing): CPU never initializes' : 'BIOS too old for this CPU: CPU not recognized');
+    log.push(!cpu ? 'No CPU installed' : f('cpu-pins') ? 'CPU not detected: contact problem in the socket' : !epsOk ? 'No CPU power (EPS cable missing): CPU never initializes' : 'BIOS too old for this CPU: CPU not recognized');
     return r;
   }
   // thermals
   const cooler = mountedDef(m, parts, 'cooler') as CoolerDef | null;
+  if (cooler && !r.cpuFan) r.warnings.push('CPU fan error: no signal from the CPU fan');
   const stress = !!inp.stress;
   const heat = cpu.tdp * (stress ? 1.3 : 0.35);
   let cooling = cooler ? cooler.tdpRating : 3;
@@ -192,6 +210,16 @@ export function simulateBoot(inp: BootInput): BootResult {
     r.shutdown = 'CPU overheated: thermal protection switched the PC off';
     log.push(r.shutdown);
     r.screen = 'off';
+    return r;
+  }
+  if (stress && f('bulging-caps')) {
+    r.shutdown = 'The board power delivery became unstable under load: the PC rebooted';
+    log.push(r.shutdown);
+    return r;
+  }
+  if (stress && m.bios?.xmp && f('xmp-unstable')) {
+    r.shutdown = 'Blue screen: memory error (the memory profile is unstable)';
+    log.push(r.shutdown);
     return r;
   }
   if (stress && (f('psu-weak') || r.powerW > psu.watts * 0.95)) {

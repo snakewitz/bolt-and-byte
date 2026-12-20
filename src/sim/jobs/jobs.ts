@@ -125,6 +125,15 @@ export function applyFault(id: FaultId, m: MachineState, parts: Record<string, P
     case 'os-corrupt': bootDriveOf(m, parts)!.sw = { ...okSw(), os: 'corrupt' }; break;
     case 'drivers-missing': bootDriveOf(m, parts)!.sw = { ...okSw(), drivers: { chipset: false, gpu: false, lan: false } }; break;
     case 'malware': bootDriveOf(m, parts)!.sw = { ...okSw(), malware: true }; break;
+    case 'cpu-pins':
+    case 'vrm-burnt':
+    case 'bulging-caps':
+    case 'cmos-battery': at('mobo').fault = id; break;
+    case 'fan-dead': at('cooler').fault = id; break;
+    case 'xmp-unstable':
+      for (const s of Object.keys(m.mounts)) if (s.startsWith('dimm')) parts[m.mounts[s]!]!.fault = id;
+      m.bios = { xmp: true };
+      break;
   }
 }
 
@@ -148,6 +157,15 @@ export function repairFault(id: FaultId, m: MachineState, parts: Record<string, 
     case 'eps-missing':
     case 'pcie-missing': autoCable(m, parts); break;
     case 'paste-dried': m.paste = 0.9; break;
+    case 'cpu-pins':
+    case 'vrm-burnt':
+    case 'bulging-caps': replace('mobo'); break;
+    case 'fan-dead': replace('cooler'); break;
+    case 'cmos-battery': parts[m.mounts['mobo']!]!.fault = undefined; break;
+    case 'xmp-unstable':
+      m.bios = { xmp: false };
+      for (const s of Object.keys(m.mounts)) if (s.startsWith('dimm')) parts[m.mounts[s]!]!.fault = undefined;
+      break;
     case 'os-corrupt':
     case 'drivers-missing':
     case 'malware': bootDriveOf(m, parts)!.sw = okSw(); break;
@@ -163,7 +181,7 @@ export function repairFault(id: FaultId, m: MachineState, parts: Record<string, 
 export function isRepaired(m: MachineState, parts: Parts): boolean {
   const hasGpu = !!m.mounts['pcie-0'];
   const r = simulateBoot({ m, parts, rig: GOOD_RIG(hasGpu), faults: [], pressed: true, stress: true });
-  return r.screen === 'os' && !r.shutdown && r.cpuTempC < 95 && softwareHealthy(m, parts);
+  return r.screen === 'os' && !r.shutdown && r.cpuTempC < 95 && r.warnings.length === 0 && softwareHealthy(m, parts);
 }
 
 export interface GeneratedJob {
@@ -195,7 +213,7 @@ export function generateJob(rng: Rng, tier: number, nextUid: () => string, now: 
     const def = FAULTS[id];
     fair += def.labor;
     if (def.replaces) {
-      const slot = def.replaces === 'psu' ? 'psu' : def.replaces === 'gpu' ? 'pcie-0' : def.replaces === 'ram' ? 'dimm-0' : slotsFor(m, parts).find((s) => s.kind === 'm2' || s.kind.startsWith('bay'))?.id;
+      const slot = def.replaces === 'psu' ? 'psu' : def.replaces === 'gpu' ? 'pcie-0' : def.replaces === 'ram' ? 'dimm-0' : def.replaces === 'mobo' ? 'mobo' : def.replaces === 'cooler' ? 'cooler' : slotsFor(m, parts).find((s) => s.kind === 'm2' || s.kind.startsWith('bay'))?.id;
       if (slot && m.mounts[slot]) fair += Math.round(getPart(parts[m.mounts[slot]!]!.defId).price * 1.1);
     }
   }

@@ -137,6 +137,13 @@ export class Game {
 
     this.hud = new Hud(root);
     this.hotbar = new Hotbar(root, (i) => {
+      if (TOOLS[i]?.id === 'esd') {
+        this.state.esdOn = !this.state.esdOn;
+        this.hud.toast(this.state.esdOn ? 'ESD strap on: static is no problem now' : 'ESD strap off');
+        this.audio.uiClick();
+        this.hotbar.select(this.state.toolIndex, true);
+        return;
+      }
       this.state.toolIndex = i;
       this.audio.uiClick();
     });
@@ -211,6 +218,7 @@ export class Game {
       toast: (t) => this.hud.toast(t),
       minigameMode: () => this.settings.get().minigames,
       ring,
+      rng: this.rng,
       onChange: () => this.rig?.hardwareChanged(),
     });
     const panel = new PowerPanel(root, {
@@ -293,6 +301,7 @@ export class Game {
     const r = buildReport(m, this.state.parts);
     const out: { level: 'ok' | 'issue' | 'blocked'; text: string }[] = [{ level: 'ok', text: `${r.mounted} part(s) installed${r.unsecured ? `, ${r.unsecured} screw(s) missing` : ''}${panelLocked(m) ? ' \u00b7 side panel locked' : ''}` }];
     out.push(...r.issues);
+    out.push({ level: this.state.esdOn ? 'ok' : 'issue', text: `ESD strap: ${this.state.esdOn ? 'on' : 'off (key 7 puts it on; touching CPU, RAM, GPU or board without it risks a static zap)'}` });
     out.push({ level: tidiness(m) >= 60 ? 'ok' : 'issue', text: `Cable tidiness: ${tidiness(m)}/100 (E on a plugged cable ties it down; ${this.state.ties} ties left)` });
     const bin = Object.entries(this.state.screwBin).map(([k, v]) => `${k} ${v}`).join(' \u00b7 ');
     out.push({ level: 'ok', text: `Screw bin: ${bin}` });
@@ -560,7 +569,13 @@ export class Game {
 
   private handleToolKeys(): void {
     for (let i = 0; i < TOOLS.length; i++) if (this.input.wasPressed(`Digit${i + 1}`)) this.hotbar.select(i);
-    if (this.mode === 'fps' && this.input.locked && this.input.wheel !== 0) this.hotbar.cycle(this.input.wheel > 0 ? 1 : -1);
+    if (this.mode === 'fps' && this.input.locked && this.input.wheel !== 0) {
+      const dir = this.input.wheel > 0 ? 1 : -1;
+      let n = this.hotbar.selected + dir;
+      const len = TOOLS.length;
+      if (TOOLS[((n % len) + len) % len]?.id === 'esd') n += dir; // the strap is toggled with its number key, not by scrolling
+      this.hotbar.select(n);
+    }
   }
 
   private updateDoor(dt: number): void {
@@ -674,6 +689,9 @@ export class Game {
       if (!job) return;
       for (const f of job.faults) repairFault(f, this.state.build, this.state.parts, () => `p${this.state.nextId++}`);
       this.build.invalidate();
+    },
+    setEsd: (on: boolean): void => {
+      this.state.esdOn = on;
     },
     installSoftware: (): void => {
       const d = bootDriveOf(this.state.build, this.state.parts);

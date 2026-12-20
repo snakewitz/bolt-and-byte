@@ -64,6 +64,7 @@ try {
   // full assembly through the test hooks: case + PSU + board + CPU + cooler + RAM + GPU + M.2
   await api('teleport', 1.0, -1.5, 0, -0.2);
   await api('instant', true);
+  await api('setEsd', true);
   await api('enterBench');
   await page.waitForTimeout(1000);
   check((await api('benchBusy')) === true, 'bench mode active');

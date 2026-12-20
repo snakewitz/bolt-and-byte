@@ -37,7 +37,7 @@ describe('every fault is detectable and fixable', () => {
       const stress = simulateBoot({ m, parts, rig, faults: [], pressed: true, stress: true });
       const healthy = idle.screen === 'os' && !idle.shutdown;
       const stressBad = !!stress.shutdown || stress.cpuTempC >= 95;
-      const observable = !healthy || stressBad || allLoupeSigns(m, parts).length > 0 || (psuTest(m, parts)?.level ?? 'ok') !== 'ok' || softwareIssues(m, parts).length > 0;
+      const observable = !healthy || stressBad || allLoupeSigns(m, parts).length > 0 || (psuTest(m, parts)?.level ?? 'ok') !== 'ok' || softwareIssues(m, parts).length > 0 || idle.warnings.length > 0;
       expect(observable, 'fault should be observable').toBe(true);
       // and fixable
       repairFault(id, m, parts, next);
@@ -48,7 +48,7 @@ describe('every fault is detectable and fixable', () => {
 
 describe('job generation, quotes and payment', () => {
   it('is deterministic for a seed and always produces a broken, fixable PC', () => {
-    for (let seed = 1; seed <= 25; seed++) {
+    for (let seed = 1; seed <= 120; seed++) {
       const tier = 1 + (seed % 3);
       const next = counter();
       const a = generateJob(new Rng(seed), tier, next, 0, 1);

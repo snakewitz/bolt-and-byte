@@ -3,6 +3,7 @@ import { getPart } from '../../data/parts';
 import { fastenersFor, mountedDef, slotsFor, type Parts } from '../machine/layout';
 import { portById } from '../machine/ports';
 import type { MachineState } from '../machine/types';
+import type { Rig } from '../boot/boot';
 import type { GpuDef } from '../parts/types';
 
 export type LoupeTarget = { slot: string } | { port: string };
@@ -60,6 +61,22 @@ export function psuTest(m: MachineState, parts: Parts): PsuTest | null {
   if (inst.fault === 'psu-dead') return { level: 'fail', text: `PSU tester: FAIL - no output on any rail (${d.name})` };
   if (inst.fault === 'psu-weak') return { level: 'marginal', text: 'PSU tester: +12 V rail sags to 11.2 V under test load - marginal' };
   return { level: 'ok', text: 'PSU tester: all rails within tolerance' };
+}
+
+/** Multimeter: PSU rails at a power cable end, and the CMOS battery on the board. Null = nothing to measure here. */
+export function meterAt(m: MachineState, parts: Parts, rig: Rig, target: LoupeTarget): string | null {
+  if ('slot' in target) {
+    if (target.slot !== 'mobo' || !m.mounts['mobo']) return null;
+    const flat = parts[m.mounts['mobo']]?.fault === 'cmos-battery';
+    return flat ? 'CMOS battery: 0.6 V (flat, should be about 3 V)' : 'CMOS battery: 3.0 V (good)';
+  }
+  if (!target.port.startsWith('psu:')) return null;
+  const psu = parts[m.mounts['psu'] ?? ''];
+  if (!psu) return null;
+  if (!rig.ac || !rig.psuSwitch) return 'Rails read 0.00 V: the PSU is switched off or unplugged.';
+  if (psu.fault === 'psu-dead') return '+12 V: 0.00 V, +5 V: 0.00 V: the PSU is dead.';
+  if (psu.fault === 'psu-weak') return '+12 V: 11.2 V (low), +5 V: 4.9 V';
+  return '+12 V: 12.1 V, +5 V: 5.0 V, +3.3 V: 3.3 V (good)';
 }
 
 export const fastenerCount = (m: MachineState, parts: Parts): number => fastenersFor(m, parts).filter((f) => m.tight[f.id]).length;

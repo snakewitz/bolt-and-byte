@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { getPart } from '../data/parts';
 import { TOOLS } from '../data/tools';
-import { loupeAt, psuTest } from '../sim/diag/diag';
+import { loupeAt, meterAt, psuTest } from '../sim/diag/diag';
 import { checkMount } from '../sim/machine/compat';
 import { fastenersFor, slotById } from '../sim/machine/layout';
 import { canRemoveCase, canSetFastener, canUnmount, installCase, mountPart, panelLocked, removeCase, setFastener, unmountPart } from '../sim/machine/machine';
@@ -10,6 +10,7 @@ import { CONN_LABEL, canPlug, plug, portById, unplug } from '../sim/machine/port
 import type { FastenerDef, ToolId, HotbarTool } from '../sim/machine/types';
 import type { SaveGame } from '../sim/core/save';
 import type { CaseDef, PartDef } from '../sim/parts/types';
+import type { Rng } from '../sim/core/rng';
 import type { Minigames } from '../ui/minigames';
 import type { AudioManager } from './audio';
 import type { BenchMachine } from './benchMachine';
@@ -34,6 +35,7 @@ export interface BuildDeps {
   toast: (t: string) => void;
   minigameMode: () => 'full' | 'quick' | 'auto';
   ring: HTMLElement;
+  rng: Rng;
   onChange?: () => void;
 }
 
@@ -135,6 +137,7 @@ export class BuildController {
         const tieSrc = p.side === 'src' ? p.id : dstSrc;
         if (!this.heldCable && tieSrc) lines.push(isTied(m, tieSrc) ? 'E \u2013 Cut the cable tie' : `E \u2013 Tie the cable down (${state.ties} ties left)`);
         if (tool === 'loupe') lines.push(`\u{1F50D} ${loupeAt(m, state.parts, { port: p.id }) ?? 'Looks fine.'}`);
+        if (tool === 'multimeter') lines.push(`\u{1F4DF} ${meterAt(m, state.parts, state.rig, { port: p.id }) ?? 'Nothing to measure here.'}`);
         return { hit, name: `${p.label} [${CONN_LABEL[p.type]}]${connected ? ' (plugged)' : ''}`, lines, object: null };
       }
       case 'slot': {
@@ -155,6 +158,7 @@ export class BuildController {
         if (!inst) return null;
         const lines: string[] = [];
         if (tool === 'loupe') lines.push(`\u{1F50D} ${loupeAt(m, state.parts, { slot: hit.id }) ?? 'Looks fine.'}`);
+        else if (tool === 'multimeter') lines.push(`\u{1F4DF} ${meterAt(m, state.parts, state.rig, { slot: hit.id }) ?? 'Nothing to measure here.'}`);
         else if (tool === 'psutester') lines.push(hit.id === 'psu' ? 'LMB \u2013 Test the power supply' : 'Use the tester on the power supply');
         else if (tool === 'air') lines.push(hit.id === 'cooler' ? 'LMB \u2013 Blow the dust out' : 'Only the cooler collects dust that matters');
         else if (held?.category === 'paste' && hit.id === 'cpu') lines.push('LMB \u2013 Apply thermal paste');
@@ -187,7 +191,7 @@ export class BuildController {
     }
     if (h.hit.kind === 'part') {
       const tool = this.lastTool;
-      if (tool === 'loupe') return true;
+      if (tool === 'loupe' || tool === 'multimeter') return true;
       if (tool === 'psutester') {
         if (h.hit.id === 'psu') this.testPsu();
         return true;
@@ -264,6 +268,7 @@ export class BuildController {
   secondary(h: Hover): void {
     if (this.busy) return;
     if (h.hit.kind === 'port') return this.toggleTie(h.hit.id);
+    if (h.hit.kind === 'part' && h.hit.id === 'mobo') return this.swapBattery();
     if (h.hit.kind !== 'shell' || this.d.state.heldId) return;
     const m = this.d.state.build;
     if (!this.caseDef()) return;
@@ -275,6 +280,29 @@ export class BuildController {
     if (uid) this.giveToHands(uid);
     this.d.audio.clack(0.8);
     this.invalidate();
+  }
+
+  private swapBattery(): void {
+    const { state } = this.d;
+    const inst = state.parts[state.build.mounts['mobo'] ?? ''];
+    if (!inst || inst.fault !== 'cmos-battery') return this.d.toast('The CMOS battery is fine. Measure it with the multimeter first.');
+    if (state.batteries <= 0) return this.fail('No spare CR2032 batteries left.');
+    state.batteries--;
+    inst.fault = undefined;
+    this.d.audio.clack(0.2);
+    this.d.toast('You swapped the CMOS battery.');
+    this.invalidate();
+  }
+
+  /** Touching sensitive parts without the wrist strap risks a static zap (never nagging: only a rare, noticeable snap). */
+  private esdRisk(uid: string, category: string): void {
+    const { state } = this.d;
+    if (state.esdOn || !['cpu', 'ram', 'gpu', 'motherboard'].includes(category)) return;
+    if (!this.d.rng.chance(0.04)) return;
+    const inst = state.parts[uid];
+    if (!inst) return;
+    inst.fault = 'esd-damage';
+    this.d.toast('A tiny static snap jumps from your fingertip to the part. (An ESD strap would have prevented that.)');
   }
 
   private toggleTie(portId: string): void {
@@ -340,6 +368,7 @@ export class BuildController {
       if (state.heldId !== uid) return;
       const r = mountPart(state.build, state.parts, slot.id, uid, q);
       if (r.level === 'blocked') return this.fail(r.messages[0]?.text ?? "It doesn't fit");
+      this.esdRisk(uid, def.category);
     }
     carry.removeItem(uid);
     this.d.audio.seat();

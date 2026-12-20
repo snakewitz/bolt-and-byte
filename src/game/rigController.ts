@@ -75,6 +75,7 @@ export class RigController {
       this.d.toast(r.standby ? 'You press the power button... nothing happens' : 'Nothing happens');
       return;
     }
+    if (r.warning) this.d.toast(r.warning);
     this.on = true;
     this.t = 0;
     this.res = r;

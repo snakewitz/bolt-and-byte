@@ -144,16 +144,17 @@ export class MonitorApp {
     if (s.t < 2.2) return '<div class="mon-post"><b>BOLT-BIOS</b><br>Initializing hardware...<br>Press DEL to enter setup</div>';
     if (this.working) return `<div class="mon-post">${esc(this.working)}<div class="mon-prog"><i></i></div></div>`;
     if (this.bios) return this.biosHtml(s);
-    if (sc === 'no-boot') return `<div class="mon-post"><b>BOLT-BIOS</b><br>${esc(s.res.log.slice(-1)[0] ?? 'No bootable device found.')}<br><br>Insert boot media (PC panel, USB stick) and press any key, or open the BIOS.</div>`;
+    const warn = s.res.warnings.length ? `<br><span class="warn">${s.res.warnings.map(esc).join('<br>')}</span>` : '';
+    if (sc === 'no-boot') return `<div class="mon-post"><b>BOLT-BIOS</b>${warn}<br>${esc(s.res.log.slice(-1)[0] ?? 'No bootable device found.')}<br><br>Insert boot media (PC panel, USB stick) and press any key, or open the BIOS.</div>`;
     if (sc === 'installer') return this.installerHtml(s);
     if (sc === 'memtest') return `<div class="mon-post"><b>MemTester 5</b><br>${this.note ? esc(this.note) : 'Ready.'}<br><br>${s.rig.keyboard ? '<button data-a="memtest">Start test</button>' : 'No keyboard detected: cannot start.'}</div>`;
-    return this.osHtml(s);
+    return this.osHtml(s, warn);
   }
 
   private biosHtml(s: MonitorSnapshot): string {
     const xmp = !!s.m.bios?.xmp;
     const boot = s.rig.usb === 'none' ? '1. Drive  2. USB' : '1. USB stick  2. Drive';
-    return `<div class="mon-bios"><b>Setup utility</b><br>${s.biosLines.map(esc).join('<br>')}<br>Boot order: ${boot}<br>Memory profile (XMP/EXPO): <b>${xmp ? 'Enabled' : 'Disabled'}</b><br><br><button data-a="xmp">${xmp ? 'Disable' : 'Enable'} XMP / EXPO</button> <button data-a="cmos">Clear CMOS</button> <button data-a="bios">Save &amp; exit</button>${this.note ? `<p>${esc(this.note)}</p>` : ''}</div>`;
+    return `<div class="mon-bios"><b>Setup utility</b><br>${s.biosLines.map(esc).join('<br>')}<br>${s.res?.warnings.length ? `<b>Warnings: ${s.res.warnings.map(esc).join('; ')}</b><br>` : ''}Boot order: ${boot}<br>Memory profile (XMP/EXPO): <b>${xmp ? 'Enabled' : 'Disabled'}</b><br><br><button data-a="xmp">${xmp ? 'Disable' : 'Enable'} XMP / EXPO</button> <button data-a="cmos">Clear CMOS</button> <button data-a="bios">Save &amp; exit</button>${this.note ? `<p>${esc(this.note)}</p>` : ''}</div>`;
   }
 
   private installerHtml(s: MonitorSnapshot): string {
@@ -163,11 +164,11 @@ export class MonitorApp {
     return `<div class="mon-post"><b>Bolt OS Setup</b><br>Target drive: ${esc(name)}<br>${this.note ? esc(this.note) : 'All data on this drive will be erased.'}<br><br>${s.rig.keyboard ? '<button data-a="install">Install Bolt OS</button>' : 'No keyboard detected: cannot continue.'}</div>`;
   }
 
-  private osHtml(s: MonitorSnapshot): string {
+  private osHtml(s: MonitorSnapshot, warn: string): string {
     const d = this.drive();
     const sw = d ? swOf(d) : null;
     const low = sw && !sw.drivers.gpu;
-    const bar = `<div class="mon-bar">Bolt OS \u00b7 CPU ${s.res!.cpuTempC}\u00b0C \u00b7 ${s.res!.powerW} W${low ? ' \u00b7 640x480 (basic display)' : ''}</div>`;
+    const bar = `<div class="mon-bar">Bolt OS \u00b7 CPU ${s.res!.cpuTempC}\u00b0C \u00b7 ${s.res!.powerW} W${low ? ' \u00b7 640x480 (basic display)' : ''}${warn ? ' \u00b7 <span class="warn">POST warning (see BIOS)</span>' : ''}</div>`;
     if (!s.rig.mouse) return `<div class="mon-os${low ? ' low' : ''}">${bar}<div class="mon-desk"><div class="mon-pop">No mouse detected. Plug in a mouse (PC panel).</div></div></div>`;
     const tiles = APPS.map((a) => `<button class="mon-tile" data-a="app" data-v="${a.id}"><span>${a.icon}</span>${a.name}</button>`).join('');
     const spam = sw?.malware ? '<div class="mon-pop bad">CONGRATULATIONS! You won a free prize! Click here!!!</div>' : '';

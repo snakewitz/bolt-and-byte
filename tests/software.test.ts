@@ -66,3 +66,41 @@ describe('software layer', () => {
     expect(smart(d).health).toBe(0);
   });
 });
+
+describe('advanced faults and tools (P7)', () => {
+  const rigOn = rig;
+  it('multimeter reads rails and the CMOS battery', async () => {
+    const { meterAt } = await import('../src/sim/diag/diag');
+    const g = pc();
+    expect(meterAt(g.machine, g.parts, rigOn, { slot: 'mobo' })).toContain('3.0 V');
+    applyFault('cmos-battery', g.machine, g.parts);
+    expect(meterAt(g.machine, g.parts, rigOn, { slot: 'mobo' })).toContain('0.6 V');
+    expect(meterAt(g.machine, g.parts, rigOn, { port: 'psu:atx24-0' })).toContain('12.1 V');
+    expect(meterAt(g.machine, g.parts, { ...rigOn, psuSwitch: false }, { port: 'psu:atx24-0' })).toContain('0.00 V');
+    applyFault('psu-weak', g.machine, g.parts);
+    expect(meterAt(g.machine, g.parts, rigOn, { port: 'psu:atx24-0' })).toContain('11.2 V');
+  });
+
+  it('ESD damage behaves like the matching hardware fault', () => {
+    const g = pc();
+    const ram = g.parts[g.machine.mounts['dimm-0']!]!;
+    ram.fault = 'esd-damage';
+    expect(boot(g).qcode).toBe('53');
+    ram.fault = undefined;
+    g.parts[g.machine.mounts['mobo']!]!.fault = 'esd-damage';
+    const r = boot(g);
+    expect(r.powered).toBe(false);
+    expect(r.warning).toContain('smoke');
+  });
+
+  it('XMP-unstable memory only crashes under load with XMP on; CMOS battery warns at POST', () => {
+    const g = pc();
+    applyFault('xmp-unstable', g.machine, g.parts);
+    expect(boot(g, rig, false).screen).toBe('os');
+    expect(boot(g, rig, true).shutdown).toContain('Blue screen');
+    g.machine.bios = { xmp: false };
+    expect(boot(g, rig, true).shutdown).toBeNull();
+    applyFault('cmos-battery', g.machine, g.parts);
+    expect(boot(g).warnings.join()).toContain('CMOS');
+  });
+});

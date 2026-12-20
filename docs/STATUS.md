@@ -1,6 +1,6 @@
 # Status
 
-**Current phase:** P6 complete (stopped here on purpose, user's usage limit). Next: P7 - see `docs/prompts/2_PHASE_PROMPTS.md`.
+**Current phase:** P7 complete (compact slice). Next: P8 - see `docs/prompts/2_PHASE_PROMPTS.md`.
 
 ## Done (P0 + P1)
 - P0: Vite + TS strict + Three.js + Vitest, GitHub Pages auto-deploy (Pages source must be "GitHub Actions"), seeded Rng, EventBus, settings store, F3 debug overlay.
@@ -46,8 +46,13 @@
 - 3 software faults (corrupted OS, missing drivers, malware) in the job generator; the final check (`isRepaired`) now also requires a healthy software state, so replacing a customer's SSD means reinstalling OS + drivers.
 - Tests: 120 unit tests; smoke test also drives the monitor benchmark and the customer job (fair quote).
 
+## Done (P7, compact)
+- 6 new faults (17 in total with the software ones): bent socket pins, burnt VRM (smoke wisp + smell on power-on), bulging capacitors (reboots under load), flat CMOS battery (POST warning; fix with a spare CR2032: E on the board), dead CPU fan, unstable XMP memory (crashes only under load with XMP on; fix in the BIOS). All covered by the "every fault is detectable and fixable" test (job sweep now 120 seeds).
+- Tools: multimeter (hotbar 9: hover a PSU cable end for rail voltages, the board for the CMOS battery), ESD strap (hotbar 7 toggles it; without it 4 % per CPU/RAM/GPU/board install gives a static snap = latent damage that behaves like a dead part). Boot results now carry POST `warnings` (shown on the full-screen monitor and BIOS) and a press-time `warning` (smell/smoke/click).
+- Not built (P7 candidates for later): POST diagnostic card, thermal camera, RJ45/USB cable tester, bent-pin forced-fit, monitor backlight/dead-pixel faults, secondary-fault chains beyond 2 faults per job.
+
 ## RESUME HERE (for the next session)
-- Next step: **P7** (advanced diagnostics, more faults, collateral damage) from `docs/prompts/2_PHASE_PROMPTS.md`. Say "P7 starten" and paste playtest feedback. Nothing else is required from the user.
+- Next step: **P8** (economy & progression) from `docs/prompts/2_PHASE_PROMPTS.md`. Say "P8 starten" and paste playtest feedback. Nothing else is required from the user.
 - State of the repo: everything is committed and pushed to `main`; checks (typecheck, 120 tests, build, smoke) pass. Live page updates automatically after each push.
 - Playtest checklist (P4-P6): 1) Walk in, wait for a customer (or Tab > Job > skip time), press E on them, accept. 2) Bench: find the fault (power panel, loupe, PSU tester, BIOS/OS screens), fix it, send a quote in Tab > Job, "Repair done", wait/skip, E on the returning customer to get paid. 3) Tie cables with E on a plugged cable (tidiness in Build tab). 4) Replace a drive: install the OS from the "Bolt OS installer" stick, then drivers. 5) Benchmark before/after enabling XMP in the BIOS.
 - Not done yet (candidates for later): BIOS flash minigame / brick risk, USB-device enumeration beyond keyboard/mouse, cable-tie 3D visuals, in-OS file system, hint charges. The crate is still free; marketplace comes in P9.
