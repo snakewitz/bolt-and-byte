@@ -1,10 +1,10 @@
 /** Physical wiring around the PC: which cable plugs into which port. Pure data + rules (no 3D). */
 import type { Rig } from '../boot/boot';
 
-export type CableKind = 'power' | 'hdmi' | 'dp' | 'lan';
+export type CableKind = 'power' | 'hdmi' | 'lan';
 export type StickKind = 'os' | 'drivers' | 'memtest';
 /** What a port is, used to decide which two ports a cable may join. */
-export type PortRole = 'outlet' | 'pc-ac' | 'pc-hdmi' | 'mon-hdmi' | 'pc-dp' | 'mon-dp' | 'pc-lan' | 'wall-lan';
+export type PortRole = 'outlet' | 'pc-ac' | 'pc-hdmi' | 'mon-hdmi' | 'pc-lan' | 'wall-lan';
 
 export interface PortDef {
   id: string;
@@ -13,10 +13,10 @@ export interface PortDef {
   role: PortRole;
 }
 
-export const CABLE_LABEL: Record<CableKind, string> = { power: 'Power cable', hdmi: 'HDMI cable', dp: 'DisplayPort cable', lan: 'LAN cable' };
+export const CABLE_LABEL: Record<CableKind, string> = { power: 'Power cable', hdmi: 'HDMI cable', lan: 'LAN cable' };
 
 /** Cable lengths in meters: a cable can not be plugged (or stay plugged) when its ends are further apart. */
-export const CABLE_LENGTH: Record<CableKind, number> = { power: 1.8, hdmi: 1.5, dp: 1.5, lan: 3 };
+export const CABLE_LENGTH: Record<CableKind, number> = { power: 1.8, hdmi: 1.5, lan: 3 };
 export const withinReach = (kind: CableKind, distance: number): boolean => distance <= CABLE_LENGTH[kind];
 
 /** Every port that can exist in the shop. The PC ports only exist while the matching part is installed. */
@@ -26,11 +26,8 @@ export const PORTS: readonly PortDef[] = [
   { id: 'strip-2', label: 'Power strip socket 3', kind: 'power', role: 'outlet' },
   { id: 'pc-ac', label: 'PSU power inlet', kind: 'power', role: 'pc-ac' },
   { id: 'pc-hdmi-gpu', label: 'Graphics card HDMI', kind: 'hdmi', role: 'pc-hdmi' },
-  { id: 'pc-dp-gpu', label: 'Graphics card DisplayPort', kind: 'dp', role: 'pc-dp' },
   { id: 'pc-hdmi-mobo', label: 'Motherboard HDMI', kind: 'hdmi', role: 'pc-hdmi' },
-  { id: 'pc-dp-mobo', label: 'Motherboard DisplayPort', kind: 'dp', role: 'pc-dp' },
   { id: 'mon-hdmi', label: 'Monitor HDMI input', kind: 'hdmi', role: 'mon-hdmi' },
-  { id: 'mon-dp', label: 'Monitor DisplayPort input', kind: 'dp', role: 'mon-dp' },
   { id: 'pc-lan', label: 'Network port', kind: 'lan', role: 'pc-lan' },
   { id: 'wall-lan', label: 'Wall network socket', kind: 'lan', role: 'wall-lan' },
 ];
@@ -42,7 +39,6 @@ export const getPort = (id: string): PortDef | undefined => PORT_BY_ID[id];
 const PAIRS: Record<CableKind, readonly [PortRole, PortRole][]> = {
   power: [['outlet', 'pc-ac']],
   hdmi: [['pc-hdmi', 'mon-hdmi']],
-  dp: [['pc-dp', 'mon-dp']],
   lan: [['pc-lan', 'wall-lan']],
 };
 
@@ -55,7 +51,7 @@ export interface Wire {
 
 export interface Monitor {
   on: boolean;
-  source: 'hdmi' | 'dp';
+  source: 'hdmi';
 }
 export const MONITOR_DEFAULT: Monitor = { on: false, source: 'hdmi' };
 
@@ -101,10 +97,10 @@ export function deriveRig(base: Rig, wires: readonly Wire[], mon: Monitor): Rig 
   const rig: Rig = { ...base };
   rig.ac = !!link(wires, 'power', (a, b) => hasRole(a, b, 'outlet', 'pc-ac'));
   rig.monitorPower = mon.on; // the monitor is permanently plugged into the power strip
-  const video = wires.find((w) => (w.kind === 'hdmi' || w.kind === 'dp') && getPort(w.a) && getPort(w.b));
+  const video = wires.find((w) => w.kind === 'hdmi' && getPort(w.a) && getPort(w.b));
   if (video) {
     const pcPort = [video.a, video.b].find((p) => p.startsWith('pc-'))!;
-    rig.monitorCable = video.kind as 'hdmi' | 'dp';
+    rig.monitorCable = 'hdmi';
     rig.monitorPort = pcPort.endsWith('gpu') ? 'gpu' : 'mobo';
   } else rig.monitorCable = 'none';
   rig.monitorSource = mon.source;

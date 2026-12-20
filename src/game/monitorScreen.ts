@@ -18,7 +18,7 @@ export interface MonitorFrame {
   lines: string[];
 }
 
-const src = (r: Rig): string => (r.monitorSource === 'hdmi' ? 'HDMI 1' : 'DisplayPort 1');
+const SRC = 'HDMI 1';
 
 /** What the physical monitor shows (the same states as the full-screen app, as text). */
 export function monitorFrame(v: MonitorFrameInput): MonitorFrame {
@@ -26,9 +26,9 @@ export function monitorFrame(v: MonitorFrameInput): MonitorFrame {
   if (!v.rig.monitorPower) return dark;
   const osd = (title: string, lines: string[]): MonitorFrame => ({ dark: false, bg: '#10131a', fg: '#9fb6d6', title, lines });
   const s = v.res?.screen ?? 'off';
-  const noSignal = osd('No signal', [src(v.rig)]);
+  const noSignal = osd('No signal', [SRC]);
   if (!v.on || !v.res || s === 'off' || s === 'no-signal') return noSignal;
-  if (s === 'wrong-input') return osd('Input not found', ['Check the cable type and the source', `(${src(v.rig)})`]);
+  if (s === 'wrong-input') return osd('Input not found', ['Check the cable type and the source', `(${SRC})`]);
   const post = (title: string, lines: string[]): MonitorFrame => ({ dark: false, bg: '#000000', fg: '#d8d8d8', title, lines });
   if (v.t < 2.2) return post('BOLT-BIOS', ['Initializing hardware...', 'Press DEL to enter setup']);
   if (s === 'installer') return post('Bolt OS Setup', ['Press E on the monitor to continue.']);

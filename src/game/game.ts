@@ -81,7 +81,6 @@ const BENCH_HINT = 'RMB: orbit  \u00b7  Wheel: zoom  \u00b7  LMB drag: rotate PC
 const COIL: Record<string, [Parameters<typeof cableCoil>[0], Parameters<typeof cableCoil>[1], number]> = {
   'cable-power': ['mains', 'c13', 0x1b1b1f],
   'cable-hdmi': ['hdmi', 'hdmi', 0x32353e],
-  'cable-dp': ['dp', 'dp', 0x35527d],
   'cable-lan': ['rj45', 'rj45', 0x2f6fb5],
 };
 const STICK_COLOR: Record<string, number> = { 'usb-os': 0x2e7d4f, 'usb-drivers': 0x2f6bb0, 'usb-memtest': 0xb0562f };

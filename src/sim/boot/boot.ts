@@ -13,9 +13,9 @@ export interface Rig {
   usb: 'none' | 'os' | 'drivers' | 'memtest';
   ac: boolean;
   psuSwitch: boolean;
-  monitorCable: 'none' | 'hdmi' | 'dp';
+  monitorCable: 'none' | 'hdmi';
   monitorPort: 'gpu' | 'mobo';
-  monitorSource: 'hdmi' | 'dp';
+  monitorSource: 'hdmi';
   /** The monitor is plugged in and switched on (a dark monitor shows nothing, but the PC still boots). */
   monitorPower?: boolean;
 }
@@ -234,9 +234,6 @@ export function simulateBoot(inp: BootInput): BootResult {
   if (rig.monitorCable === 'none' || rig.monitorPort !== signalFrom || f('bad-cable')) {
     r.screen = 'no-signal';
     log.push(rig.monitorCable === 'none' ? 'No monitor cable connected' : rig.monitorPort !== signalFrom ? `The monitor is plugged into the ${rig.monitorPort === 'mobo' ? 'motherboard' : 'graphics card'}, but the picture comes from the ${signalFrom === 'gpu' ? 'graphics card' : 'motherboard'}` : 'Bad monitor cable');
-  } else if (rig.monitorSource !== rig.monitorCable) {
-    r.screen = 'wrong-input';
-    log.push('The monitor is listening to another input');
   } else if (rig.usb === 'os' || rig.usb === 'memtest') {
     r.screen = rig.usb === 'os' ? 'installer' : 'memtest';
     r.qcode = 'AA';
@@ -258,7 +255,7 @@ export function simulateBoot(inp: BootInput): BootResult {
     r.beeps = ['S'];
     log.push(`Booting from ${r.bootDrive}`);
   }
-  if (r.screen === 'no-signal' || r.screen === 'wrong-input') {
+  if (r.screen === 'no-signal') {
     r.qcode = first ? 'AA' : 'A2';
     r.leds.boot = !first;
     if (first) r.beeps = ['S'];

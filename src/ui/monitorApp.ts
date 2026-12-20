@@ -135,7 +135,7 @@ export class MonitorApp {
   }
 
   private content(s: MonitorSnapshot): string {
-    const src = s.rig.monitorSource === 'hdmi' ? 'HDMI 1' : 'DisplayPort 1';
+    const src = 'HDMI 1';
     const osd = (t: string): string => `<div class="mon-black"><div class="mon-osd">${t}</div></div>`;
     if (!s.rig.ac || !s.rig.monitorPower || !s.on || !s.res || s.res.screen === 'off') return osd(`No signal<br><small>${src}</small>`);
     const sc = s.res.screen;

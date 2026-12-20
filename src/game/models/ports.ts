@@ -2,8 +2,8 @@ import * as THREE from 'three';
 
 /** Detailed I/O sockets and cable plugs (real proportions, meters). Socket local +z = outward, plug tip points to -z. */
 const MM = 0.001;
-export type SocketType = 'hdmi' | 'dp' | 'usb' | 'usbc' | 'rj45' | 'c14' | 'schuko' | 'audio';
-export type PlugType = 'hdmi' | 'dp' | 'rj45' | 'c13' | 'mains';
+export type SocketType = 'hdmi' | 'usb' | 'usbc' | 'rj45' | 'c14' | 'schuko' | 'audio';
+export type PlugType = 'hdmi' | 'rj45' | 'c13' | 'mains';
 
 const METAL = new THREE.MeshStandardMaterial({ color: 0xb9bec7, roughness: 0.3, metalness: 0.9 });
 const DARK = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.9, metalness: 0 });
@@ -15,9 +15,8 @@ const GREEN_LED = new THREE.MeshStandardMaterial({ color: 0x1b6b2a, emissive: 0x
 const AMBER_LED = new THREE.MeshStandardMaterial({ color: 0x7a4a00, emissive: 0xffa000, emissiveIntensity: 0.6 });
 
 /** Outline in millimeters (centered). */
-const OUTLINE: Record<'hdmi' | 'dp' | 'usb' | 'rj45' | 'c14', [number, number][]> = {
+const OUTLINE: Record<'hdmi' | 'usb' | 'rj45' | 'c14', [number, number][]> = {
   hdmi: [[-7, 2.3], [7, 2.3], [7, 0.4], [5.3, -2.3], [-5.3, -2.3], [-7, 0.4]],
-  dp: [[-8, 2.4], [8, 2.4], [8, -0.5], [6.1, -2.4], [-8, -2.4]],
   usb: [[-6.5, 2.8], [6.5, 2.8], [6.5, -2.8], [-6.5, -2.8]],
   rj45: [[-8, 6.7], [-2.2, 6.7], [-2.2, 8.4], [2.2, 8.4], [2.2, 6.7], [8, 6.7], [8, -6.7], [-8, -6.7]],
   c14: [[-13, 8], [13, 8], [13, -3], [9, -8], [-9, -8], [-13, -3]],
@@ -90,7 +89,7 @@ export function socketModel(type: SocketType): THREE.Group {
   } else if (type === 'c14') {
     for (const [x, y, w, h] of [[0, 3.5, 2, 6.5], [-7.5, -1.5, 6.5, 2], [7.5, -1.5, 6.5, 2]] as const) add(g, bx(w, h, 9), GOLD, x * MM, y * MM, -0.002);
   } else {
-    add(g, bx(type === 'hdmi' ? 10 : 11, 0.7, 4), GOLD, 0, -1.3 * MM, -0.001);
+    add(g, bx(10, 0.7, 4), GOLD, 0, -1.3 * MM, -0.001);
   }
   return g;
 }
@@ -115,8 +114,8 @@ export function plugModel(type: PlugType, cable: number): Plug {
   const boot = (r: number, z0: number, len: number): void => {
     add(g, geo(`boot${r}:${len}`, () => new THREE.CylinderGeometry(r * 0.55 * MM, r * MM, len * MM, 10).rotateX(-Math.PI / 2)), jacket, 0, 0, (z0 + len / 2) * MM);
   };
-  if (type === 'hdmi' || type === 'dp') {
-    add(g, geo(`plug${type}`, () => new THREE.ExtrudeGeometry(shape(OUTLINE[type], -0.2), { depth: 11 * MM, bevelEnabled: false })), METAL, 0, 0, -0.003);
+  if (type === 'hdmi') {
+    add(g, geo('plughdmi', () => new THREE.ExtrudeGeometry(shape(OUTLINE.hdmi, -0.2), { depth: 11 * MM, bevelEnabled: false })), METAL, 0, 0, -0.003);
     add(g, bx(22, 11, 20), PLASTIC, 0, 0, 0.018);
     add(g, bx(9, 0.5, 8), GOLD, 0, 0, 0.0001).visible = false;
     boot(5, 28, 22);

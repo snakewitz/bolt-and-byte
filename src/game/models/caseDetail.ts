@@ -45,14 +45,30 @@ class Merger {
     this.box('trim', 0.006, 0.108, 0.025, cx - r + 0.003, cy, cz);
     this.box('trim', 0.006, 0.108, 0.025, cx + r - 0.003, cy, cz);
     this.ring(glow ? 'led' : 'dark', 0.054, 0.0012, cx, cy, cz + 0.0125);
-    this.cyl('steel', 0.016, 0.014, 'z', cx, cy, cz, 16);
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2;
-      this.geo('cover', new THREE.BoxGeometry(0.036, 0.014, 0.0016).translate(0.034, 0, 0).rotateZ(a).rotateX(0.0).translate(cx, cy, cz));
-    }
+    this.rotors.push({ x: cx, y: cy, z: cz });
   }
+  rotors: { x: number; y: number; z: number }[] = [];
   ring(k: MatKey, r: number, tube: number, x: number, y: number, z: number): void {
     this.push(k, new THREE.TorusGeometry(r, tube, 6, 28).translate(x, y, z));
+  }
+  /** Fan blades are separate meshes (one per fan) so they can spin. */
+  buildRotors(parent: THREE.Object3D): void {
+    const blades: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 9; i++) blades.push(new THREE.BoxGeometry(0.036, 0.014, 0.0016).translate(0.034, 0, 0).rotateZ((i / 9) * Math.PI * 2));
+    blades.push(new THREE.CylinderGeometry(0.016, 0.016, 0.014, 16).rotateX(Math.PI / 2));
+    const geo = mergeGeometries(blades, false)!;
+    for (const b of blades) b.dispose();
+    const list: THREE.Object3D[] = [];
+    for (const r of this.rotors) {
+      const mesh = new THREE.Mesh(geo, M.cover);
+      mesh.position.set(r.x, r.y, r.z);
+      mesh.userData['merged'] = true;
+      mesh.userData['rotor'] = true;
+      mesh.castShadow = true;
+      parent.add(mesh);
+      list.push(mesh);
+    }
+    parent.userData['rotors'] = list;
   }
   build(parent: THREE.Object3D): void {
     for (const [k, list] of this.parts) {
@@ -174,6 +190,7 @@ export function buildCaseDetail(inp: DetailInput): THREE.Group {
   }
   if (dd >= 0.43) for (const fy of [h / 2 - 0.09, h / 2 - 0.215]) if (fy - 0.06 > -h / 2 + 0.1) m.fan(0.0, fy, dd / 2 - 0.018 - 0.0125, true);
   m.build(g);
+  m.buildRotors(g);
   return g;
 }
 

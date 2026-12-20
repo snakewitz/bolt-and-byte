@@ -12,7 +12,7 @@ describe('wiring', () => {
   it('accepts matching cables and refuses wrong ones', () => {
     expect(connect([], 'c1', 'power', 'strip-0', 'pc-ac').ok).toBe(true);
     expect(connect([], 'c1', 'hdmi', 'pc-hdmi-gpu', 'mon-hdmi').ok).toBe(true);
-    expect(connect([], 'c1', 'hdmi', 'pc-dp-gpu', 'mon-dp')).toMatchObject({ ok: false });
+    expect(connect([], 'c1', 'lan', 'pc-hdmi-gpu', 'mon-hdmi')).toMatchObject({ ok: false });
     expect(connect([], 'c1', 'power', 'strip-0', 'strip-1')).toMatchObject({ ok: false });
     expect(connect([], 'c1', 'lan', 'pc-lan', 'wall-lan').ok).toBe(true);
   });
@@ -26,12 +26,12 @@ describe('wiring', () => {
     expect(deriveRig(RIG_DEFAULT, [], MONITOR_DEFAULT)).toMatchObject({ ac: false, monitorCable: 'none', keyboard: true, mouse: true, lan: false, monitorPower: false });
     const wires = [
       w('1', 'power', 'strip-0', 'pc-ac'),
-      w('3', 'dp', 'pc-dp-mobo', 'mon-dp'),
+      w('3', 'hdmi', 'pc-hdmi-mobo', 'mon-hdmi'),
       w('5', 'lan', 'pc-lan', 'wall-lan'),
     ];
-    const rig = deriveRig({ ...RIG_DEFAULT, psuSwitch: true, usb: 'os' }, wires, { on: true, source: 'dp' });
-    expect(rig).toMatchObject({ ac: true, psuSwitch: true, usb: 'os', monitorCable: 'dp', monitorPort: 'mobo', monitorSource: 'dp', monitorPower: true, keyboard: true, mouse: true, lan: true });
-    expect(deriveRig(RIG_DEFAULT, wires, { on: false, source: 'dp' }).monitorPower).toBe(false);
+    const rig = deriveRig({ ...RIG_DEFAULT, psuSwitch: true, usb: 'os' }, wires, { on: true, source: 'hdmi' });
+    expect(rig).toMatchObject({ ac: true, psuSwitch: true, usb: 'os', monitorCable: 'hdmi', monitorPort: 'mobo', monitorSource: 'hdmi', monitorPower: true, keyboard: true, mouse: true, lan: true });
+    expect(deriveRig(RIG_DEFAULT, wires, { on: false, source: 'hdmi' }).monitorPower).toBe(false);
   });
   it('finds wires whose PC port disappeared', () => {
     const wires = [w('1', 'hdmi', 'pc-hdmi-gpu', 'mon-hdmi'), w('2', 'power', 'strip-0', 'pc-ac')];

@@ -83,7 +83,6 @@ describe('simulateBoot', () => {
     ['dead SSD', { faults: ['ssd-dead'] }, (r: BootResult) => { expect(r.screen).toBe('no-boot'); expect(r.leds.boot).toBe(true); }],
     ['dried paste under stress', { faults: ['paste-dried'], stress: true }, (r: BootResult) => expect(r.cpuTempC).toBeGreaterThan(80)],
     ['weak PSU under stress', { faults: ['psu-weak'], stress: true }, (r: BootResult) => expect(r.shutdown).toMatch(/voltage/)],
-    ['monitor on the wrong source', { rig: { monitorSource: 'dp' } }, (r: BootResult) => expect(r.screen).toBe('wrong-input')],
     ['monitor plugged into the motherboard', { rig: { monitorPort: 'mobo' } }, (r: BootResult) => expect(r.screen).toBe('no-signal')],
     ['no monitor cable', { rig: { monitorCable: 'none' } }, (r: BootResult) => expect(r.screen).toBe('no-signal')],
   ] as const)('%s', (_name, over, check) => {

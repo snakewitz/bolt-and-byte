@@ -14,17 +14,17 @@ import { drawFrame, monitorFrame } from './monitorScreen';
 import type { RigController } from './rigController';
 
 const MODES: Mode[] = ['fps', 'bench'];
-const CABLE_COLOR: Record<CableKind, number> = { power: 0x1b1b1f, hdmi: 0x32353e, dp: 0x35527d, lan: 0x2f6fb5 };
-const CABLE_RADIUS: Record<CableKind, number> = { power: 0.0058, hdmi: 0.0038, dp: 0.0038, lan: 0.0032 };
-const SOCKET_OF: Record<string, SocketType> = { outlet: 'schuko', 'pc-ac': 'c14', 'pc-hdmi': 'hdmi', 'mon-hdmi': 'hdmi', 'pc-dp': 'dp', 'mon-dp': 'dp', 'pc-lan': 'rj45', 'wall-lan': 'rj45' };
-const PLUG_OF: Record<string, PlugType> = { outlet: 'mains', 'pc-ac': 'c13', 'pc-hdmi': 'hdmi', 'mon-hdmi': 'hdmi', 'pc-dp': 'dp', 'mon-dp': 'dp', 'pc-lan': 'rj45', 'wall-lan': 'rj45' };
+const CABLE_COLOR: Record<CableKind, number> = { power: 0x1b1b1f, hdmi: 0x32353e, lan: 0x2f6fb5 };
+const CABLE_RADIUS: Record<CableKind, number> = { power: 0.0058, hdmi: 0.0038, lan: 0.0032 };
+const SOCKET_OF: Record<string, SocketType> = { outlet: 'schuko', 'pc-ac': 'c14', 'pc-hdmi': 'hdmi', 'mon-hdmi': 'hdmi', 'pc-lan': 'rj45', 'wall-lan': 'rj45' };
+const PLUG_OF: Record<string, PlugType> = { outlet: 'mains', 'pc-ac': 'c13', 'pc-hdmi': 'hdmi', 'mon-hdmi': 'hdmi', 'pc-lan': 'rj45', 'wall-lan': 'rj45' };
 const plugAndSocketGap = 0.002;
 const STICKS: { kind: StickKind; label: string }[] = [
   { kind: 'os', label: 'Bolt OS installer' },
   { kind: 'drivers', label: 'Driver pack' },
   { kind: 'memtest', label: 'Memory test' },
 ];
-const CABLE_KINDS: CableKind[] = ['power', 'hdmi', 'dp', 'lan'];
+const CABLE_KINDS: CableKind[] = ['power', 'hdmi', 'lan'];
 const BENCH_Y = 0.93;
 
 export interface RigWorldDeps {
@@ -76,6 +76,8 @@ export class RigWorld {
   private pendingTube: THREE.Mesh;
   private plugs = new Map<string, THREE.Group>();
   private rocker: THREE.Mesh | null = null;
+  private rotors: THREE.Object3D[] = [];
+  private fanSpeed = 0;
   private q = new THREE.Quaternion();
   private na = new THREE.Vector3();
   private nb = new THREE.Vector3();
@@ -279,13 +281,12 @@ export class RigWorld {
       this.d.interaction.register({ id, name, object: m, range: 3.2, modes: MODES, actions: [{ key: 'E', label: 'Press', modes: MODES, run }] });
     };
     btn(0.2, 'mon-power', 'Monitor power button', () => this.monitorPower());
-    btn(0.17, 'mon-source', 'Monitor input button (HDMI / DisplayPort)', () => this.monitorSource());
     this.led.scale.set(0.008, 0.008, 0.004);
     this.led.position.set(0.23, panelY - 0.168, 0.0);
     g.add(this.led);
     // connection block on the right side of the stand (visible from the bench camera)
     this.block(g, 0.05, 0.045, 0.17, 0.125, 0.0225, 0, 0x1b1d22, 0.5, 0.3);
-    const zs: [string, number, string][] = [['mon-hdmi', 0.0, 'HDMI'], ['mon-dp', 0.052, 'DP']];
+    const zs: [string, number, string][] = [['mon-hdmi', 0.0, 'HDMI']];
     for (const [id, z, text] of zs) {
       this.addPort(id, g, 0.15, 0.0225, z, 'x', 0.05);
       const l = label(text, 0.045, 0.014);
@@ -319,14 +320,6 @@ export class RigWorld {
     m.on = !m.on;
     this.d.audio.switchClick();
     this.showOsd(m.on ? 'Monitor on' : 'Monitor off');
-    this.d.rig.syncWiring();
-  }
-
-  private monitorSource(): void {
-    const m = this.d.state.monitor;
-    m.source = m.source === 'hdmi' ? 'dp' : 'hdmi';
-    this.d.audio.switchClick();
-    this.showOsd(`Input: ${m.source === 'hdmi' ? 'HDMI 1' : 'DisplayPort 1'}`);
     this.d.rig.syncWiring();
   }
 
@@ -471,6 +464,7 @@ export class RigWorld {
     disposeDetail(this.pcGroup);
     this.pcGroup.clear();
     this.rocker = null;
+    this.rotors = [];
     for (const [k, p] of [...this.plugs]) if (k.startsWith('w') || k === 'pending') { p.parent?.remove(p); this.plugs.delete(k); }
     const c = caseOf(state.build, state.parts);
     const prevCase = this.pcCase;
@@ -517,9 +511,9 @@ export class RigWorld {
       const hit = this.proxy(g, 0.05, 0.04, 0.04, psu.pos[0] + psu.size[0] * 0.27, psu.pos[1] + 0.012, rear - 0.012);
       this.d.interaction.register({ id: 'pc-psu-switch', name: 'PSU power switch', object: hit, range: 3.2, modes: MODES, actions: [{ key: 'E', label: 'Flip PSU switch', modes: MODES, run: () => this.flipPsu() }] });
     }
-    // rear: motherboard I/O (LAN, HDMI, DisplayPort are usable; USB and audio are decoration)
+    // rear: motherboard I/O (LAN and HDMI are usable; USB and audio are decoration)
     if (state.build.mounts['mobo']) {
-      const io: [string, number][] = [['pc-lan', 63], ['pc-hdmi-mobo', 82], ['pc-dp-mobo', 101]];
+      const io: [string, number][] = [['pc-lan', 63], ['pc-hdmi-mobo', 82]];
       for (const [id, v] of io) {
         const p = boardToCase(c, 'atx', { u: 0, v });
         this.addPort(id, g, p[0] - 0.02, p[1], rear, '-z', 0.036);
@@ -529,9 +523,10 @@ export class RigWorld {
     const gpuSlot = slot('pcie-0');
     if (gpuSlot && state.build.mounts['pcie-0']) {
       this.addPort('pc-hdmi-gpu', g, gpuSlot.pos[0], gpuSlot.pos[1] + 0.03, rear, '-z', 0.032);
-      this.addPort('pc-dp-gpu', g, gpuSlot.pos[0], gpuSlot.pos[1] - 0.003, rear, '-z', 0.032);
     }
-    g.add(buildCaseDetail({ c, mobo: !!state.build.mounts['mobo'], gpu: !!state.build.mounts['pcie-0'], psu: psu && hasPsu ? { pos: [psu.pos[0], psu.pos[1], psu.pos[2]], size: [psu.size[0], psu.size[1], psu.size[2]] } : null }));
+    const detail = buildCaseDetail({ c, mobo: !!state.build.mounts['mobo'], gpu: !!state.build.mounts['pcie-0'], psu: psu && hasPsu ? { pos: [psu.pos[0], psu.pos[1], psu.pos[2]], size: [psu.size[0], psu.size[1], psu.size[2]] } : null });
+    g.add(detail);
+    this.rotors = (detail.userData['rotors'] as THREE.Object3D[] | undefined) ?? [];
     void w;
     // cables that lost their port (part removed) are pulled out
     const avail = new Set([...this.ports.keys()]);
@@ -582,6 +577,8 @@ export class RigWorld {
     this.drawer.position.z = this.drawerT * 0.34;
     // pending cable only while a cable is in the hands
     if (this.pending && !this.heldCable()) this.pending = null;
+    this.fanSpeed += ((this.d.rig.on ? 28 : 0) - this.fanSpeed) * (1 - Math.exp(-1.5 * dt));
+    if (this.fanSpeed > 0.05) for (const r of this.rotors) r.rotation.z += this.fanSpeed * dt;
     if (this.rocker) this.rocker.rotation.x = state.rig.psuSwitch ? 0.35 : -0.35;
     this.drawPending();
     this.drawWires();
