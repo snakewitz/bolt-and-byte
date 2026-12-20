@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { FAULTS } from '../data/faults';
 import { Rng } from '../sim/core/rng';
 import { isShopOpen, MINUTES_PER_DAY, minuteOfDay, OPEN_MINUTE } from '../sim/core/time';
 import type { SaveGame } from '../sim/core/save';
-import { DIAGNOSIS_FEE, evaluateQuote, generateJob, isRepaired, level, quoteTotal, settle, type Job, type Quote } from '../sim/jobs/jobs';
+import { DIAGNOSIS_FEE, evaluateQuote, generateJob, isRepaired, level, quoteTotal, settle, type Job, type Quote, type Settlement } from '../sim/jobs/jobs';
 import { newMachine } from '../sim/machine/machine';
 import { tidiness } from '../sim/machine/tidy';
+import type { Effects } from '../sim/progress/progress';
 import type { CustomerDialog } from '../ui/customerDialog';
 import type { AudioManager } from './audio';
 import type { CarryController } from './carry';
@@ -21,6 +23,7 @@ export interface JobDeps {
   toast: (t: string) => void;
   /** Rebuild the bench after the machine was replaced. */
   reloadBench: () => void;
+  fx: () => Effects;
   /** Tell the game a dialog opened/closed (frees the mouse). */
   dialogOpen: (open: boolean) => void;
 }
@@ -147,6 +150,7 @@ export class JobController {
     const s = this.d.state;
     const tier = Math.min(3, level(s.xp));
     const g = generateJob(this.d.rng, tier, this.nextUid, s.gameMinutes, ++s.jobNo);
+    g.job.budget = Math.round(g.job.budget * this.d.fx().budgetMul);
     s.job = g.job;
     s.offer = { machine: g.machine, parts: g.parts };
     this.spawnNpc(g.job, DOOR.x, DOOR.y, 'entering');
@@ -171,9 +175,20 @@ export class JobController {
       ], `Diagnosis fee $${DIAGNOSIS_FEE}. Your workbench must be empty so the PC fits.`);
     } else if (job.state === 'waiting-pickup') {
       const repaired = this.repaired();
-      const st = settle(job, repaired, (s.gameMinutes - job.startedAt) / 60, tidiness(s.build));
+      const st = this.adjusted(settle(job, repaired, (s.gameMinutes - job.startedAt) / 60, tidiness(s.build)));
       dlg.show(c.name, c.color, st.text, [{ label: `Collect $${st.pay + st.tip}`, run: () => this.collect(repaired) }], repaired ? `Rating ${st.rating}/5${st.tip ? ` \u00b7 tip $${st.tip}` : ''} \u00b7 +${st.xp} XP` : `Rating ${st.rating}/5 \u00b7 +${st.xp} XP`);
     }
+  }
+
+  /** Perks and upgrades: bigger tips, more XP. */
+  private adjusted(st: Settlement): Settlement {
+    const fx = this.d.fx();
+    return { ...st, tip: Math.round(st.tip * fx.tipMul), xp: Math.round(st.xp * fx.xpMul) };
+  }
+
+  private nextGap(): number {
+    const [a, b] = this.d.fx().arrival;
+    return this.d.rng.int(a, b);
   }
 
   private hideDlg(): void {
@@ -205,6 +220,7 @@ export class JobController {
     s.build = offer.machine;
     s.offer = null;
     job.state = 'diagnosing';
+    s.hintCharges = this.d.fx().hintCharges;
     this.d.reloadBench();
     this.hideDlg();
     this.leave();
@@ -215,7 +231,7 @@ export class JobController {
     const s = this.d.state;
     s.job = null;
     s.offer = null;
-    s.nextArrival = s.gameMinutes + this.d.rng.int(20, 40);
+    s.nextArrival = s.gameMinutes + this.nextGap();
     this.hideDlg();
     this.leave();
   }
@@ -224,7 +240,7 @@ export class JobController {
     const s = this.d.state;
     const job = s.job;
     if (!job) return;
-    const st = settle(job, repaired, (s.gameMinutes - job.startedAt) / 60, tidiness(s.build));
+    const st = this.adjusted(settle(job, repaired, (s.gameMinutes - job.startedAt) / 60, tidiness(s.build)));
     const before = level(s.xp);
     s.money += st.pay + st.tip;
     s.xp += st.xp;
@@ -250,7 +266,7 @@ export class JobController {
     s.build = newMachine();
     this.d.reloadBench();
     s.job = null;
-    s.nextArrival = s.gameMinutes + this.d.rng.int(20, 40);
+    s.nextArrival = s.gameMinutes + this.nextGap();
   }
 
   // ---- tablet actions -------------------------------------------------------
@@ -272,6 +288,15 @@ export class JobController {
     job.state = 'waiting-pickup';
     job.returnAt = s.gameMinutes + 30;
     return `${job.customer.name} will be back in about 30 minutes.`;
+  }
+
+  /** Spend a hint charge: shows the knowledge-base entry for the first fault. */
+  useHint(): string {
+    const s = this.d.state;
+    const job = s.job;
+    if (!job || job.state === 'offered' || s.hintCharges <= 0) return 'No hint charges left.';
+    s.hintCharges--;
+    return `Hint: ${FAULTS[job.faults[0]!].kb}`;
   }
 
   skip(): string {

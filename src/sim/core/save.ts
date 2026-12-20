@@ -8,7 +8,7 @@ import type { PartInstance } from '../parts/types';
 import { BENCH_DEFAULT, type BenchState } from '../world/bench';
 import type { ItemState } from '../world/placement';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export const SCREW_BIN_DEFAULT: Record<FastenerType, number> = { standoff: 12, mobo: 30, psu: 30, bracket: 20, m2: 10, drive: 30, fan: 30, thumb: 6 };
 
@@ -38,6 +38,14 @@ export interface SaveGame {
   minigameWins: number;
   /** Cable ties left in the drawer. */
   ties: number;
+  /** Perk ids learned. */
+  perks: string[];
+  /** Shop tools and upgrades bought. */
+  owned: string[];
+  /** Hint charges left for the current job. */
+  hintCharges: number;
+  /** Last game day the rent was settled. */
+  lastUpkeepDay: number;
   /** Spare CMOS batteries in the drawer. */
   batteries: number;
   /** Wearing the ESD wrist strap. */
@@ -78,6 +86,10 @@ export function newGame(seed: number): SaveGame {
     minigameWins: 0,
     ties: 25,
     batteries: 3,
+    perks: [],
+    owned: [],
+    hintCharges: 0,
+    lastUpkeepDay: 1,
     esdOn: false,
     nextId: 1,
     toolIndex: 0,
@@ -113,6 +125,8 @@ export function deserialize(json: string): SaveGame {
   merged.screwBin = { ...SCREW_BIN_DEFAULT, ...(o['screwBin'] as Partial<SaveGame['screwBin']> | undefined) };
   merged.build = { ...newMachine(), ...(o['build'] as Partial<MachineState> | undefined) };
   if (!Array.isArray(merged.ratings)) merged.ratings = [];
+  if (!Array.isArray(merged.perks)) merged.perks = [];
+  if (!Array.isArray(merged.owned)) merged.owned = [];
   if (!Array.isArray(merged.items)) merged.items = base.items;
   // v2 -> v3: items of unknown kinds (none expected) are kept; part instances start empty.
   if (merged.heldId !== null && !merged.items.some((i) => i.id === merged.heldId)) merged.heldId = null;

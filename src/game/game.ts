@@ -5,7 +5,7 @@ import { TOOLS } from '../data/tools';
 import { dayNumber, formatClock, isShopOpen } from '../sim/core/time';
 import { EventBus } from '../sim/core/events';
 import { Rng } from '../sim/core/rng';
-import { loadFromSlot, newGame, saveToSlot, type SaveGame } from '../sim/core/save';
+import { deserialize, loadFromSlot, newGame, saveToSlot, serialize, type SaveGame } from '../sim/core/save';
 import { buildReport, panelLocked, setFastener as simSetFastener } from '../sim/machine/machine';
 import type { HotbarTool } from '../sim/machine/types';
 import { newPartInstance } from '../sim/parts/instance';
@@ -24,6 +24,9 @@ import { Minigames } from '../ui/minigames';
 import { PauseMenu } from '../ui/pause';
 import { PowerPanel } from '../ui/powerPanel';
 import { MonitorApp } from '../ui/monitorApp';
+import { buyItem, buyPerk, dailyUpkeep, effects, perkPoints, price } from '../sim/progress/progress';
+import { PERKS, SHOP_ITEMS, BRANCH_LABEL } from '../data/perks';
+import { level as levelOf } from '../sim/jobs/jobs';
 import { CustomerDialog } from '../ui/customerDialog';
 import { Tablet } from '../ui/tablet';
 import { AudioManager } from './audio';
@@ -96,6 +99,8 @@ export class Game {
   private rig!: RigController;
   private jobs!: JobController;
   private monitor!: MonitorApp;
+  private atComputer = false;
+  private lastDay = 1;
   private hover: Hover | null = null;
   private bench = new BenchController();
   private autosaveTimer = 0;
@@ -156,6 +161,19 @@ export class Game {
       notify: () => this.jobs.notify(),
       skip: () => this.jobs.skip(),
       hints: () => this.settings.get().hints,
+      hintCharges: () => this.state.hintCharges,
+      useHint: () => this.jobs.useHint(),
+    }, {
+      info: () => ({
+        points: perkPoints(this.state),
+        level: levelOf(this.state.xp),
+        money: this.state.money,
+        atComputer: this.atComputer,
+        perks: PERKS.map((p) => ({ id: p.id, branch: BRANCH_LABEL[p.branch], name: p.name, desc: p.desc, level: p.level, owned: this.state.perks.includes(p.id) })),
+        items: SHOP_ITEMS.map((i) => ({ id: i.id, kind: i.kind, name: i.name, desc: i.desc, price: price(this.state, i), level: i.level, owned: i.kind !== 'supply' && this.state.owned.includes(i.id) })),
+      }),
+      buyPerk: (id) => buyPerk(this.state, id),
+      buyItem: (id) => buyItem(this.state, id),
     });
     this.pause = new PauseMenu(root, this.settings, {
       onResume: () => {
@@ -166,6 +184,25 @@ export class Game {
       onSave: () => {
         this.save();
         this.hud.toast('Game saved');
+      },
+      onExport: () => {
+        this.save();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([serialize(this.state)], { type: 'application/json' }));
+        a.download = `bolt-and-byte-day${dayNumber(this.state.gameMinutes)}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        this.hud.toast('Save exported');
+      },
+      onImport: (json) => {
+        try {
+          const s = deserialize(json);
+          saveToSlot(localStorage, 'autosave', s);
+          this.discardOnUnload = true;
+          location.reload();
+        } catch {
+          this.hud.toast('That file is not a valid save');
+        }
       },
       onNewGame: () => {
         localStorage.removeItem('bolt-and-byte:save:autosave');
@@ -219,6 +256,7 @@ export class Game {
       minigameMode: () => this.settings.get().minigames,
       ring,
       rng: this.rng,
+      fx: () => effects(this.state),
       onChange: () => this.rig?.hardwareChanged(),
     });
     const panel = new PowerPanel(root, {
@@ -248,6 +286,7 @@ export class Game {
       dialog,
       audio: this.audio,
       toast: (t) => this.hud.toast(t),
+      fx: () => effects(this.state),
       reloadBench: () => {
         this.build.reload();
         this.rig.hardwareChanged();
@@ -328,7 +367,7 @@ export class Game {
       workbench: { label: 'Work at bench', run: () => this.enterBench() },
       counter: { label: 'Look around', run: toastAction('Customers will queue here soon.') },
       'test-station': { label: 'Inspect', run: toastAction('The test station: monitor, peripherals and network go here.') },
-      'shop-computer': { label: 'Use', run: toastAction('The PartPort parts marketplace opens in a later update.') },
+      'shop-computer': { label: 'Use', run: () => this.openShop() },
       door: { label: 'Open door', run: () => this.openDoor() },
     };
     for (const it of this.shop.interactables) {
@@ -369,6 +408,7 @@ export class Game {
   private setOverlay(o: Overlay): void {
     this.overlay = o;
     this.pause.show(o === 'pause', this.started);
+    if (o !== 'tablet') this.atComputer = false;
     this.tablet.show(o === 'tablet');
     this.crate.show(o === 'crate');
     this.monitor.show(o === 'monitor');
@@ -406,6 +446,12 @@ export class Game {
     this.hud.setModeHint(null);
   }
 
+  private openShop(): void {
+    this.atComputer = true;
+    this.tablet.show(true, 'shop');
+    this.setOverlay('tablet');
+  }
+
   private openDoor(): void {
     this.audio.bell();
     this.doorTimer = 2.4;
@@ -433,6 +479,17 @@ export class Game {
     if (this.overlay === 'pause') return;
     this.state.gameMinutes += dt * GAME_MIN_PER_SEC;
     this.jobs?.update(dt);
+    this.dayTick();
+  }
+
+  /** Rent, morning restock and an autosave at every new game day. */
+  private dayTick(): void {
+    const day = dayNumber(this.state.gameMinutes);
+    if (day === this.lastDay) return;
+    this.lastDay = day;
+    const msg = dailyUpkeep(this.state, day);
+    if (msg) this.hud.toast(msg);
+    this.save();
   }
 
   private frame(dt: number): void {
@@ -690,6 +747,7 @@ export class Game {
       for (const f of job.faults) repairFault(f, this.state.build, this.state.parts, () => `p${this.state.nextId++}`);
       this.build.invalidate();
     },
+    openShop: (): void => this.openShop(),
     setEsd: (on: boolean): void => {
       this.state.esdOn = on;
     },

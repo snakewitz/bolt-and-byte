@@ -11,6 +11,7 @@ import type { FastenerDef, ToolId, HotbarTool } from '../sim/machine/types';
 import type { SaveGame } from '../sim/core/save';
 import type { CaseDef, PartDef } from '../sim/parts/types';
 import type { Rng } from '../sim/core/rng';
+import type { Effects } from '../sim/progress/progress';
 import type { Minigames } from '../ui/minigames';
 import type { AudioManager } from './audio';
 import type { BenchMachine } from './benchMachine';
@@ -36,6 +37,7 @@ export interface BuildDeps {
   minigameMode: () => 'full' | 'quick' | 'auto';
   ring: HTMLElement;
   rng: Rng;
+  fx: () => Effects;
   onChange?: () => void;
 }
 
@@ -298,7 +300,8 @@ export class BuildController {
   private esdRisk(uid: string, category: string): void {
     const { state } = this.d;
     if (state.esdOn || !['cpu', 'ram', 'gpu', 'motherboard'].includes(category)) return;
-    if (!this.d.rng.chance(0.04)) return;
+    const mul = this.d.fx().esdMul;
+    if (mul <= 0 || !this.d.rng.chance(0.04 * mul)) return;
     const inst = state.parts[uid];
     if (!inst) return;
     inst.fault = 'esd-damage';
@@ -341,10 +344,10 @@ export class BuildController {
     this.busy = true;
     try {
       const s = this.d.minigameMode();
-      const quick = s === 'quick' || (s === 'auto' && this.d.state.minigameWins >= 3);
+      const quick = s === 'quick' || (s === 'auto' && this.d.state.minigameWins >= this.d.fx().quickAfter);
       const q = quick ? await this.d.mg.quick(TITLES[kind]) : kind === 'cooler' ? await this.d.mg.cooler() : kind === 'paste' ? await this.d.mg.paste() : await this.d.mg.seat(kind);
       if (!quick && q >= 0.8) this.d.state.minigameWins++;
-      return q;
+      return Math.max(q, this.d.fx().qualityFloor);
     } finally {
       this.busy = false;
     }
@@ -434,7 +437,7 @@ export class BuildController {
     if (!can.ok) return refuse(can.reason ?? "That doesn't work right now");
     if (!tight && this.d.state.screwBin[f.type] <= 0) return refuse('You are out of those screws. More arrive with the marketplace.');
     if (this.hold?.id !== f.id) this.hold = { id: f.id, t: 0, tick: 0 };
-    const dur = f.type === 'thumb' ? 0.35 : f.type === 'standoff' ? 0.6 : 0.8;
+    const dur = (f.type === 'thumb' ? 0.35 : f.type === 'standoff' ? 0.6 : 0.8) * this.d.fx().holdMul;
     this.hold.t += dt / dur;
     this.hold.tick += dt;
     if (this.hold.tick > 0.11) {

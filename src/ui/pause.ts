@@ -4,6 +4,8 @@ interface Callbacks {
   onResume: () => void;
   onSave: () => void;
   onNewGame: () => void;
+  onExport: () => void;
+  onImport: (json: string) => void;
   onClick: () => void;
 }
 
@@ -21,6 +23,7 @@ export class PauseMenu {
       <p class="sub">PC Repair Shop Simulator</p>
       <button type="button" class="primary resume">Click to play</button>
       <div class="menu-row"><button type="button" class="save">Save game</button><button type="button" class="newgame">New game</button></div>
+      <div class="menu-row"><button type="button" class="export">Export save</button><button type="button" class="import">Import save</button><input type="file" class="importfile" accept=".json,application/json" hidden></div>
       <div class="settings"></div>
       <small class="controls">WASD move &middot; Shift sprint &middot; E interact/pick up &middot; Q or LMB place &middot; R rotate &middot; Space workbench<br>Tab tablet &middot; 1-9/wheel tools &middot; F3 debug &middot; F4 +1 hour &middot; Esc pause</small>
     </div>`;
@@ -33,6 +36,21 @@ export class PauseMenu {
     this.el.querySelector('.save')!.addEventListener('click', () => {
       cb.onClick();
       cb.onSave();
+    });
+    this.el.querySelector('.export')!.addEventListener('click', () => {
+      cb.onClick();
+      cb.onExport();
+    });
+    const file = this.el.querySelector<HTMLInputElement>('.importfile')!;
+    this.el.querySelector('.import')!.addEventListener('click', () => {
+      cb.onClick();
+      file.click();
+    });
+    file.addEventListener('change', () => {
+      const f = file.files?.[0];
+      if (!f) return;
+      void f.text().then((t) => cb.onImport(t));
+      file.value = '';
     });
     const ng = this.el.querySelector<HTMLButtonElement>('.newgame')!;
     ng.addEventListener('click', () => {

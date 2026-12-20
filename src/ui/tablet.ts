@@ -9,6 +9,21 @@ export interface JobApi {
   notify: () => string;
   skip: () => string;
   hints: () => 'off' | 'subtle' | 'strong';
+  hintCharges: () => number;
+  useHint: () => string;
+}
+
+export interface ProgressApi {
+  info: () => {
+    points: number;
+    level: number;
+    money: number;
+    atComputer: boolean;
+    perks: { id: string; branch: string; name: string; desc: string; level: number; owned: boolean }[];
+    items: { id: string; kind: string; name: string; desc: string; price: number; level: number; owned: boolean }[];
+  };
+  buyPerk: (id: string) => string;
+  buyItem: (id: string) => string;
 }
 
 export interface BuildLine {
@@ -19,17 +34,17 @@ export interface BuildLine {
 export class Tablet {
   private el: HTMLDivElement;
   private body: HTMLDivElement;
-  private tab: 'job' | 'build' | 'notes' | 'catalog' = 'job';
+  private tab: 'job' | 'build' | 'perks' | 'shop' | 'notes' | 'catalog' = 'job';
   visible = false;
 
-  constructor(root: HTMLElement, private getNotes: () => string, private setNotes: (t: string) => void, private onClick: () => void, private getBuild: () => BuildLine[] = () => [], private jobs?: JobApi) {
+  constructor(root: HTMLElement, private getNotes: () => string, private setNotes: (t: string) => void, private onClick: () => void, private getBuild: () => BuildLine[] = () => [], private jobs?: JobApi, private progress?: ProgressApi) {
     this.el = document.createElement('div');
     this.el.className = 'tablet';
     this.el.hidden = true;
     this.el.innerHTML = `
       <div class="tablet-frame">
         <div class="tablet-tabs">
-          <button data-tab="job">Job</button><button data-tab="build">Build</button><button data-tab="notes">Notes</button><button data-tab="catalog">Catalog</button>
+          <button data-tab="job">Job</button><button data-tab="build">Build</button><button data-tab="perks">Perks</button><button data-tab="shop">Shop</button><button data-tab="notes">Notes</button><button data-tab="catalog">Catalog</button>
           <span class="tablet-close">Tab / Esc to close</span>
         </div>
         <div class="tablet-body"></div>
@@ -45,7 +60,8 @@ export class Tablet {
     );
   }
 
-  show(v: boolean): void {
+  show(v: boolean, tab?: 'job' | 'shop'): void {
+    if (v && tab) this.tab = tab;
     this.visible = v;
     this.el.hidden = !v;
     if (v) this.render();
@@ -116,6 +132,7 @@ export class Tablet {
       if (job.state === 'repairing') this.btn(card, 'Repair done: notify customer', () => act(api.notify));
       if (job.state === 'repairing' || job.state === 'waiting-pickup') this.btn(card, 'Skip time', () => act(api.skip), true);
       const h = api.hints();
+      if (h === 'off' && api.hintCharges() > 0) this.btn(card, `Use a hint charge (${api.hintCharges()} left)`, () => act(api.useHint), true);
       if (h !== 'off') {
         this.text(card, 'Knowledge base:', 'muted');
         const kb = h === 'strong' ? job.faults.map((f) => FAULTS[f].kb) : [FAULTS[job.faults[0]!].kb];
@@ -126,11 +143,56 @@ export class Tablet {
     this.body.appendChild(msg);
   }
 
+  private renderProgress(tab: 'perks' | 'shop'): void {
+    const api = this.progress;
+    if (!api) return;
+    const info = api.info();
+    const msg = document.createElement('div');
+    msg.className = 'muted job-msg';
+    const buy = (fn: () => string): void => {
+      this.onClick();
+      const res = fn();
+      this.render();
+      const m = this.body.querySelector('.job-msg');
+      if (m) m.textContent = res;
+    };
+    if (tab === 'perks') {
+      this.body.appendChild(Object.assign(document.createElement('h2'), { textContent: `Perks (${info.points} point${info.points === 1 ? '' : 's'} left, level ${info.level})` }));
+      for (const p of info.perks) {
+        const card = document.createElement('div');
+        card.className = 'job-card';
+        this.text(card, `${p.branch.toUpperCase()} \u00b7 ${p.name} (level ${p.level})`);
+        this.text(card, p.desc, 'muted');
+        if (p.owned) this.text(card, 'Learned', 'muted');
+        else this.btn(card, 'Learn', () => buy(() => api.buyPerk(p.id)));
+        this.body.appendChild(card);
+      }
+    } else {
+      this.body.appendChild(Object.assign(document.createElement('h2'), { textContent: `Shop \u00b7 $${Math.floor(info.money)}` }));
+      if (!info.atComputer) this.text(this.body, 'Orders are placed at the shop computer. Walk over and press E.', 'muted');
+      for (const i of info.items) {
+        const card = document.createElement('div');
+        card.className = 'job-card';
+        this.text(card, `${i.name} \u00b7 $${i.price} (level ${i.level})`);
+        this.text(card, i.desc, 'muted');
+        if (i.owned) this.text(card, 'Owned', 'muted');
+        else {
+          this.btn(card, 'Buy', () => buy(() => api.buyItem(i.id)));
+          if (!info.atComputer) (card.lastChild as HTMLButtonElement).disabled = true;
+        }
+        this.body.appendChild(card);
+      }
+    }
+    this.body.appendChild(msg);
+  }
+
   private render(): void {
     this.el.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset['tab'] === this.tab));
     this.body.replaceChildren();
     if (this.tab === 'job') {
       this.renderJob();
+    } else if (this.tab === 'perks' || this.tab === 'shop') {
+      this.renderProgress(this.tab);
     } else if (this.tab === 'build') {
       this.body.innerHTML = '<h2>Build check</h2>';
       const lines = this.getBuild();

@@ -141,6 +141,11 @@ try {
   ji = await api('jobInfo');
   check(ji.state === null && !ji.caseOnBench && ji.money > money0 && ji.xp > 0, `repaired job pays out (${JSON.stringify(ji)})`);
 
+  await api('openShop');
+  await page.click('.job-card:has-text("Cable ties") button');
+  check((await page.textContent('.job-msg')).includes('Bought'), 'the shop sells supplies');
+  await shot('9-shop');
+  await api('overlay', 'none');
   await api('setTime', 23 * 60);
   await api('teleport', 0.2, 0.2, 0, -0.1);
   await shot('4-night');
