@@ -51,6 +51,8 @@ export interface MachineState {
   cables: Record<string, string>;
   /** Cables fastened down with a cable tie (source port id). */
   tied?: Record<string, true>;
+  /** BIOS settings. */
+  bios?: { xmp: boolean };
 }
 
 export type Level = 'ok' | 'issue' | 'blocked';

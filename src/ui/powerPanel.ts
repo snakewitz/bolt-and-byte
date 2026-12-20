@@ -16,6 +16,7 @@ export interface PowerPanelActions {
   rig: (patch: Partial<Rig>) => void;
   power: () => void;
   stress: () => void;
+  open: () => void;
   click: () => void;
 }
 
@@ -49,6 +50,7 @@ export class PowerPanel {
       else if (act === 'lan') this.a.rig({ lan: v === '1' });
       else if (act === 'power') this.a.power();
       else if (act === 'stress') this.a.stress();
+      else if (act === 'open') this.a.open();
       else if (act === 'bios') {
         this.bios = !this.bios;
         this.last = '';
@@ -76,9 +78,11 @@ export class PowerPanel {
     if (s === 'no-signal') return `<div class="mon-osd">No signal<br><small>${src}</small></div>`;
     if (s === 'wrong-input') return `<div class="mon-osd">Input not found<br><small>Check the cable type and source (${src})</small></div>`;
     if (v.t < 2.2) return '<div class="mon-post"><b>BOLT-BIOS</b><br>Initializing hardware...<br>Press DEL to enter setup</div>';
+    if (s === 'installer') return '<div class="mon-post"><b>Bolt OS Setup</b><br>Use the full screen to continue.</div>';
+    if (s === 'memtest') return '<div class="mon-post"><b>MemTester 5</b><br>Use the full screen to continue.</div>';
     if (this.bios) return `<div class="mon-bios"><b>Setup utility</b><br>${v.biosLines.join('<br>')}</div>`;
     if (s === 'no-boot') return '<div class="mon-post">No bootable device found.<br>Insert boot media and press any key.</div>';
-    return `<div class="mon-os"><div class="mon-bar">Bolt OS \u00b7 CPU ${v.res.cpuTempC}\u00b0C \u00b7 ${v.res.powerW} W</div><div class="mon-desk">${v.stressRunning ? 'Stress test running...' : 'Desktop ready.<br><small>Full operating system arrives in a later update.</small>'}</div></div>`;
+    return `<div class="mon-os"><div class="mon-bar">Bolt OS \u00b7 CPU ${v.res.cpuTempC}\u00b0C \u00b7 ${v.res.powerW} W</div><div class="mon-desk">${v.stressRunning ? 'Stress test running...' : 'Desktop ready.<br><small>Press "Use PC" for the full screen.</small>'}</div></div>`;
   }
 
   render(v: PowerPanelView): void {
@@ -95,6 +99,7 @@ export class PowerPanel {
         <div class="pc-row"><button data-act="ac" data-v="${v.rig.ac ? 0 : 1}">AC cord: ${v.rig.ac ? 'plugged in' : 'unplugged'}</button>
         <button data-act="sw" data-v="${v.rig.psuSwitch ? 0 : 1}">PSU switch: ${v.rig.psuSwitch ? 'I (on)' : 'O (off)'}</button></div>
         <div class="pc-row"><button data-act="power" class="pwr">Power button</button>
+        <button data-act="open">Use PC (full screen)</button>
         <button data-act="bios">BIOS (Del)</button>
         <button data-act="stress"${v.res?.screen === 'os' && v.on ? '' : ' disabled'}>Stress test</button></div>
         <div class="pc-row"><label>Monitor cable <select data-sel="cable">${opt('none', 'not connected')}${opt('hdmi:gpu', 'HDMI \u2192 graphics card')}${opt('hdmi:mobo', 'HDMI \u2192 motherboard')}${opt('dp:gpu', 'DisplayPort \u2192 graphics card')}${opt('dp:mobo', 'DisplayPort \u2192 motherboard')}</select></label></div>

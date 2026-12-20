@@ -6,6 +6,7 @@ import { fastenersFor, slotsFor, type Parts } from '../machine/layout';
 import { installCase, mountPart, newMachine, setFastener } from '../machine/machine';
 import { autoCable, plug, unplug } from '../machine/ports';
 import { setTied } from '../machine/tidy';
+import { bootDriveOf, okSw, softwareHealthy } from '../software/software';
 import type { MachineState } from '../machine/types';
 import type { PartInstance } from '../parts/types';
 
@@ -82,6 +83,7 @@ export function buildCustomerPc(tpl: Template, nextUid: () => string, parts: Rec
   tpl.ram.forEach((r, i) => put(`dimm-${i}`, r));
   put('pcie-0', tpl.gpu);
   put(tpl.storage.slot, tpl.storage.id);
+  parts[m.mounts[tpl.storage.slot]!]!.sw = okSw();
   if (m.paste === null) m.paste = 0.9;
   for (const f of fastenersFor(m, parts)) if (f.type !== 'standoff' && (!f.requires || m.mounts[f.requires])) setFastener(m, f.id, true);
   autoCable(m, parts);
@@ -120,6 +122,9 @@ export function applyFault(id: FaultId, m: MachineState, parts: Record<string, P
     case 'paste-dried': m.paste = 0.05; break;
     case 'dust': at('cooler').dust = 0.95; break;
     case 'fp-misplugged': m.damage['fp'] = 'misplugged'; break;
+    case 'os-corrupt': bootDriveOf(m, parts)!.sw = { ...okSw(), os: 'corrupt' }; break;
+    case 'drivers-missing': bootDriveOf(m, parts)!.sw = { ...okSw(), drivers: { chipset: false, gpu: false, lan: false } }; break;
+    case 'malware': bootDriveOf(m, parts)!.sw = { ...okSw(), malware: true }; break;
   }
 }
 
@@ -143,6 +148,9 @@ export function repairFault(id: FaultId, m: MachineState, parts: Record<string, 
     case 'eps-missing':
     case 'pcie-missing': autoCable(m, parts); break;
     case 'paste-dried': m.paste = 0.9; break;
+    case 'os-corrupt':
+    case 'drivers-missing':
+    case 'malware': bootDriveOf(m, parts)!.sw = okSw(); break;
     case 'dust': parts[m.mounts['cooler']!]!.dust = 0; break;
     case 'fp-misplugged':
       unplug(m, 'case:fp');
@@ -155,7 +163,7 @@ export function repairFault(id: FaultId, m: MachineState, parts: Record<string, 
 export function isRepaired(m: MachineState, parts: Parts): boolean {
   const hasGpu = !!m.mounts['pcie-0'];
   const r = simulateBoot({ m, parts, rig: GOOD_RIG(hasGpu), faults: [], pressed: true, stress: true });
-  return r.screen === 'os' && !r.shutdown && r.cpuTempC < 95;
+  return r.screen === 'os' && !r.shutdown && r.cpuTempC < 95 && softwareHealthy(m, parts);
 }
 
 export interface GeneratedJob {

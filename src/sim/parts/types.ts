@@ -139,6 +139,13 @@ export interface PasteDef extends Base {
 
 export type PartDef = CaseDef | PsuDef | MotherboardDef | CpuDef | CoolerDef | RamDef | GpuDef | StorageDef | FanDef | PasteDef;
 
+/** What is installed on a drive. */
+export interface DriveSw {
+  os: 'none' | 'ok' | 'corrupt';
+  drivers: { chipset: boolean; gpu: boolean; lan: boolean };
+  malware: boolean;
+}
+
 export interface PartInstance {
   uid: string;
   defId: string;
@@ -151,4 +158,6 @@ export interface PartInstance {
   origin: 'new' | 'used' | 'customer';
   /** Remaining uses for consumables (thermal paste). */
   uses?: number;
+  /** Drives only: installed operating system and drivers (undefined = healthy default). */
+  sw?: DriveSw;
 }

@@ -1,5 +1,5 @@
 /** Fault catalog. Data only: how each fault looks to the customer, to tools, and how it gets fixed. */
-export type FaultId = 'psu-dead' | 'psu-weak' | 'gpu-short' | 'ram-bad' | 'ram-loose' | 'eps-missing' | 'pcie-missing' | 'paste-dried' | 'dust' | 'ssd-dead' | 'fp-misplugged';
+export type FaultId = 'psu-dead' | 'psu-weak' | 'gpu-short' | 'ram-bad' | 'ram-loose' | 'eps-missing' | 'pcie-missing' | 'paste-dried' | 'dust' | 'ssd-dead' | 'fp-misplugged' | 'os-corrupt' | 'drivers-missing' | 'malware';
 
 export interface FaultDef {
   id: FaultId;
@@ -22,6 +22,9 @@ export interface FaultDef {
 }
 
 export const FAULTS: Record<FaultId, FaultDef> = {
+  'os-corrupt': { id: 'os-corrupt', name: 'Corrupted operating system', weight: 7, minTier: 1, symptoms: ['After the logo it says something about a boot error and restarts.', 'It turns on, but Windows never starts.'], sign: null, kb: 'The BIOS sees the drive but POST ends with a boot error: reinstall the OS from the installer USB stick (set it in the PC panel), then install the drivers.', fix: 'Reinstall the operating system and the drivers.', labor: 35 },
+  'drivers-missing': { id: 'drivers-missing', name: 'Missing drivers', weight: 6, minTier: 1, symptoms: ['The picture is huge and blurry and I have no internet.', 'Everything looks stretched and the network does not work.'], sign: null, kb: 'Open the Devices app in the OS: unknown devices without a driver. Install them from the driver pack stick.', fix: 'Install the missing drivers.', labor: 20 },
+  malware: { id: 'malware', name: 'Malware infection', weight: 6, minTier: 1, symptoms: ['It is incredibly slow and pop-ups keep appearing.', 'My browser opens strange pages by itself.'], sign: null, kb: 'Run the Security scan in the OS and remove what it finds. A benchmark shows the slowdown.', fix: 'Clean the malware.', labor: 25 },
   'psu-dead': { id: 'psu-dead', name: 'Dead power supply', weight: 10, minTier: 1, symptoms: ['It is completely dead. No lights, no fans, nothing.', 'I press the power button and absolutely nothing happens.'], sign: null, kb: 'No board standby LED and no fan at all with AC and switch on? Test the PSU with the PSU tester or swap in a known-good unit.', fix: 'Replace the power supply.', labor: 35, replaces: 'psu' },
   'psu-weak': { id: 'psu-weak', name: 'Weak power supply', weight: 8, minTier: 2, symptoms: ['It works for a while, then suddenly turns itself off when I play.', 'Random shutdowns, especially when the computer is busy.'], sign: null, kb: 'Runs idle but dies under load? Run the stress test and test the PSU: voltage sags under load.', fix: 'Replace the power supply.', labor: 35, replaces: 'psu' },
   'gpu-short': { id: 'gpu-short', name: 'Shorted graphics card', weight: 7, minTier: 2, symptoms: ['There is a click and everything switches off the moment I press the button.', 'It starts for half a second and dies again.'], sign: 'Burn marks around the power stage of the graphics card.', kb: 'Instant shutdown at power-on? Remove the graphics card and try again; inspect it with the loupe.', fix: 'Replace the graphics card.', labor: 35, replaces: 'gpu' },

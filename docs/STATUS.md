@@ -1,6 +1,6 @@
 # Status
 
-**Current phase:** P5 complete. Next: P6 - see `docs/prompts/2_PHASE_PROMPTS.md`.
+**Current phase:** P6 complete (stopped here on purpose, user's usage limit). Next: P7 - see `docs/prompts/2_PHASE_PROMPTS.md`.
 
 ## Done (P0 + P1)
 - P0: Vite + TS strict + Three.js + Vitest, GitHub Pages auto-deploy (Pages source must be "GitHub Actions"), seeded Rng, EventBus, settings store, F3 debug overlay.
@@ -39,6 +39,19 @@
 ## Done (P5)
 - Cable management: E on a plugged cable ties it down (uses a cable tie from the drawer, 25 at start; E again cuts it). `sim/machine/tidy.ts`: tidiness 0-100 (untied = 25, heavy power cables count double), airflow factor on CPU cooling (up to 8 %), panel will not close over 8+ loose cables (tidiness < 40), tidiness shown on hover, in the Build tab and in the payout (messy: -1 rating; neat >= 80: +10 XP). Customer PCs arrive neat.
 - Peripherals in the bench PC panel: keyboard, mouse, LAN cable (link LED), USB stick (OS installer / driver pack / memory test). They are used by the software layer in P6.
+
+## Done (P6)
+- `sim/software/software.ts` (+ `tests/software.test.ts`): per-drive software state (`PartInstance.sw`: OS none/ok/corrupt, drivers chipset/gpu/lan, malware). Fresh drives from the crate are blank (no OS); customer drives come with everything installed; instances without `sw` count as healthy. Boot: USB stick boots the OS installer or memory test (before the drive); a blank/corrupt drive ends at "no bootable device" (Q-code B2).
+- Full-screen monitor (PC panel button "Use PC (full screen)", `ui/monitorApp.ts`): BIOS (hardware, boot order, XMP/EXPO, clear CMOS; needs a keyboard), OS installer, memory tester, and "Bolt OS" desktop (needs a mouse) with Task manager, Devices (install drivers from the driver-pack stick or the internet), Disk health (SMART), Benchmark (scores from parts, heat, drivers, XMP, malware), Network (link, address, ping), Security scan/clean, Stress test. Missing GPU driver = blurry 640x480 look; malware = pop-ups.
+- 3 software faults (corrupted OS, missing drivers, malware) in the job generator; the final check (`isRepaired`) now also requires a healthy software state, so replacing a customer's SSD means reinstalling OS + drivers.
+- Tests: 120 unit tests; smoke test also drives the monitor benchmark and the customer job (fair quote).
+
+## RESUME HERE (for the next session)
+- Next step: **P7** (advanced diagnostics, more faults, collateral damage) from `docs/prompts/2_PHASE_PROMPTS.md`. Say "P7 starten" and paste playtest feedback. Nothing else is required from the user.
+- State of the repo: everything is committed and pushed to `main`; checks (typecheck, 120 tests, build, smoke) pass. Live page updates automatically after each push.
+- Playtest checklist (P4-P6): 1) Walk in, wait for a customer (or Tab > Job > skip time), press E on them, accept. 2) Bench: find the fault (power panel, loupe, PSU tester, BIOS/OS screens), fix it, send a quote in Tab > Job, "Repair done", wait/skip, E on the returning customer to get paid. 3) Tie cables with E on a plugged cable (tidiness in Build tab). 4) Replace a drive: install the OS from the "Bolt OS installer" stick, then drivers. 5) Benchmark before/after enabling XMP in the BIOS.
+- Not done yet (candidates for later): BIOS flash minigame / brick risk, USB-device enumeration beyond keyboard/mouse, cable-tie 3D visuals, in-OS file system, hint charges. The crate is still free; marketplace comes in P9.
+- Flaky-test note: the smoke test waits for walking customers (timeouts 40 s); a rare timeout is usually timing, rerun once.
 
 ## Known issues / notes
 - Customers' parts are replaced from the free crate; the quote "parts" price is just a number until the marketplace (P9) exists.

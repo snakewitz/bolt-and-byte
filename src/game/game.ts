@@ -11,6 +11,7 @@ import type { HotbarTool } from '../sim/machine/types';
 import { newPartInstance } from '../sim/parts/instance';
 import { repairFault } from '../sim/jobs/jobs';
 import { newMachine } from '../sim/machine/machine';
+import { bootDriveOf, okSw } from '../sim/software/software';
 import { tidiness } from '../sim/machine/tidy';
 import { machineAabb, panelAabb } from '../sim/world/bench';
 import type { Aabb } from '../sim/world/placement';
@@ -22,6 +23,7 @@ import { CrateOverlay } from '../ui/crate';
 import { Minigames } from '../ui/minigames';
 import { PauseMenu } from '../ui/pause';
 import { PowerPanel } from '../ui/powerPanel';
+import { MonitorApp } from '../ui/monitorApp';
 import { CustomerDialog } from '../ui/customerDialog';
 import { Tablet } from '../ui/tablet';
 import { AudioManager } from './audio';
@@ -48,7 +50,7 @@ export interface GameEvents {
   interact: { id: string };
 }
 
-type Overlay = 'none' | 'pause' | 'tablet' | 'crate' | 'dialog';
+type Overlay = 'none' | 'pause' | 'tablet' | 'crate' | 'dialog' | 'monitor';
 
 const QUALITY: Record<Quality, { shadowMap: number; pixelRatioCap: number }> = {
   low: { shadowMap: 1024, pixelRatioCap: 1 },
@@ -93,6 +95,7 @@ export class Game {
   private crate!: CrateOverlay;
   private rig!: RigController;
   private jobs!: JobController;
+  private monitor!: MonitorApp;
   private hover: Hover | null = null;
   private bench = new BenchController();
   private autosaveTimer = 0;
@@ -214,9 +217,19 @@ export class Game {
       rig: (p) => this.rig.setRig(p),
       power: () => this.rig.press(),
       stress: () => this.rig.runStress(),
+      open: () => this.setOverlay('monitor'),
       click: () => this.audio.uiClick(),
     });
     this.rig = new RigController({ state: this.state, view: this.buildView, audio: this.audio, panel, toast: (t) => this.hud.toast(t), hints: () => this.settings.get().hints !== 'off' });
+    this.monitor = new MonitorApp(root, {
+      snapshot: () => ({ rig: this.state.rig, res: this.rig.res, on: this.rig.on, t: this.rig.t, m: this.state.build, parts: this.state.parts, biosLines: this.rig.biosLines(), stressRunning: this.rig.stressRunning }),
+      setRig: (p) => this.rig.setRig(p),
+      power: () => this.rig.press(),
+      stress: () => this.rig.runStress(),
+      changed: () => this.rig.refresh(),
+      click: () => this.audio.uiClick(),
+      close: () => this.setOverlay('none'),
+    });
     this.crate = new CrateOverlay(root, (id) => this.takePart(id));
     this.jobs = new JobController({
       state: this.state,
@@ -349,6 +362,7 @@ export class Game {
     this.pause.show(o === 'pause', this.started);
     this.tablet.show(o === 'tablet');
     this.crate.show(o === 'crate');
+    this.monitor.show(o === 'monitor');
     if (o !== 'none') {
       if (this.input.locked) document.exitPointerLock();
     } else {
@@ -394,7 +408,7 @@ export class Game {
     if (k.wasPressed('Escape')) {
       if (this.overlay === 'pause' && this.started) this.setOverlay('none');
       else if (this.overlay === 'dialog') this.jobs.cancelDialog();
-      else if (this.overlay === 'tablet' || this.overlay === 'crate') this.setOverlay('none');
+      else if (this.overlay === 'tablet' || this.overlay === 'crate' || this.overlay === 'monitor') this.setOverlay('none');
       else if (this.overlay === 'none' && this.mode === 'bench') this.setOverlay('pause');
     }
     if (k.wasPressed('Tab') && this.started) {
@@ -445,6 +459,7 @@ export class Game {
     const tool = this.toolId();
     this.build.sync(tool);
     this.buildView.tick(dt);
+    this.monitor.tick();
     this.rig.update(dt, this.mode === 'bench' && this.bench.active && this.overlay === 'none');
     let bh: Hover | null = null;
     if (canTarget) {
@@ -646,7 +661,7 @@ export class Game {
       this.build.reload();
       this.rig.hardwareChanged();
     },
-    jobInfo: (): { state: string | null; waiting: boolean; money: number; xp: number; caseOnBench: boolean; faults: string[] } => ({ state: this.state.job?.state ?? null, waiting: this.jobs.waiting, money: this.state.money, xp: this.state.xp, caseOnBench: !!this.state.build.caseUid, faults: this.state.job?.faults ?? [] }),
+    jobInfo: (): { state: string | null; waiting: boolean; money: number; xp: number; caseOnBench: boolean; faults: string[]; fair: number } => ({ fair: this.state.job?.fair ?? 0, state: this.state.job?.state ?? null, waiting: this.jobs.waiting, money: this.state.money, xp: this.state.xp, caseOnBench: !!this.state.build.caseUid, faults: this.state.job?.faults ?? [] }),
     forceArrival: (): void => {
       this.state.nextArrival = 0;
     },
@@ -659,6 +674,11 @@ export class Game {
       if (!job) return;
       for (const f of job.faults) repairFault(f, this.state.build, this.state.parts, () => `p${this.state.nextId++}`);
       this.build.invalidate();
+    },
+    installSoftware: (): void => {
+      const d = bootDriveOf(this.state.build, this.state.parts);
+      if (d) d.sw = okSw();
+      this.rig.refresh();
     },
     discardHeld: (): void => {
       if (this.state.heldId) this.carry.removeItem(this.state.heldId);

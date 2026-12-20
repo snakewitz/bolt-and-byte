@@ -19,7 +19,7 @@ export interface Rig {
 
 export const RIG_DEFAULT: Rig = { keyboard: true, mouse: true, lan: false, usb: 'none', ac: false, psuSwitch: false, monitorCable: 'none', monitorPort: 'gpu', monitorSource: 'hdmi' };
 
-export type Screen = 'off' | 'no-signal' | 'wrong-input' | 'no-boot' | 'os';
+export type Screen = 'off' | 'no-signal' | 'wrong-input' | 'no-boot' | 'os' | 'installer' | 'memtest';
 
 export interface BootInput {
   m: MachineState;
@@ -207,11 +207,21 @@ export function simulateBoot(inp: BootInput): BootResult {
   } else if (rig.monitorSource !== rig.monitorCable) {
     r.screen = 'wrong-input';
     log.push('The monitor is listening to another input');
+  } else if (rig.usb === 'os' || rig.usb === 'memtest') {
+    r.screen = rig.usb === 'os' ? 'installer' : 'memtest';
+    r.qcode = 'AA';
+    r.beeps = ['S'];
+    log.push(`Booting from the USB stick (${rig.usb === 'os' ? 'OS installer' : 'memory test'})`);
   } else if (!first) {
     r.screen = 'no-boot';
     r.leds.boot = true;
     r.qcode = 'A2';
     log.push('No bootable storage found');
+  } else if (parts[m.mounts[first.id] ?? '']?.sw && parts[m.mounts[first.id]!]!.sw!.os !== 'ok') {
+    r.screen = 'no-boot';
+    r.leds.boot = true;
+    r.qcode = 'B2';
+    log.push(parts[m.mounts[first.id]!]!.sw!.os === 'corrupt' ? 'Operating system files are damaged (boot error)' : 'The drive has no operating system installed');
   } else {
     r.screen = 'os';
     r.qcode = 'AA';
