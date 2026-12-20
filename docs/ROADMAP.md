@@ -5,7 +5,7 @@
 - [x] **P2** Parts data + procedural models (core 8 categories), slots/snapping, compatibility, screws/standoffs, first minigames
 - [x] **P3** Basic cables & ports, power chain, boot simulation v1, test station + monitor overlay
 - [x] **P4** Fault engine v1 (~8 faults), diagnosis loop, simple customer job + quote + payout -> **MVP**
-- [ ] **P5** Cable management, full peripherals (USB, monitors, network physical layer)
+- [x] **P5** Cable management, full peripherals (USB, monitors, network physical layer)
 - [ ] **P6** Software layer (BIOS, fake OS, drivers, OS install, benchmarks, network tools)
 - [ ] **P7** Advanced diagnostic tools, many more faults, collateral damage, hints/difficulty
 - [ ] **P8** Economy & progression (XP, perks, tool tiers, shop upgrades, save polish)

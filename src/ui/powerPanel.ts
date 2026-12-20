@@ -44,6 +44,9 @@ export class PowerPanel {
       const v = b.dataset['v'] ?? '';
       if (act === 'ac') this.a.rig({ ac: v === '1' });
       else if (act === 'sw') this.a.rig({ psuSwitch: v === '1' });
+      else if (act === 'kb') this.a.rig({ keyboard: v === '1' });
+      else if (act === 'mouse') this.a.rig({ mouse: v === '1' });
+      else if (act === 'lan') this.a.rig({ lan: v === '1' });
       else if (act === 'power') this.a.power();
       else if (act === 'stress') this.a.stress();
       else if (act === 'bios') {
@@ -57,7 +60,8 @@ export class PowerPanel {
       if (t.dataset['sel'] === 'cable') {
         const [cable, port] = t.value.split(':') as [Rig['monitorCable'], Rig['monitorPort']];
         this.a.rig(cable === 'none' ? { monitorCable: 'none' } : { monitorCable: cable, monitorPort: port });
-      } else if (t.dataset['sel'] === 'src') this.a.rig({ monitorSource: t.value as Rig['monitorSource'] });
+      } else if (t.dataset['sel'] === 'usb') this.a.rig({ usb: t.value as Rig['usb'] });
+      else if (t.dataset['sel'] === 'src') this.a.rig({ monitorSource: t.value as Rig['monitorSource'] });
     });
   }
 
@@ -95,6 +99,11 @@ export class PowerPanel {
         <button data-act="stress"${v.res?.screen === 'os' && v.on ? '' : ' disabled'}>Stress test</button></div>
         <div class="pc-row"><label>Monitor cable <select data-sel="cable">${opt('none', 'not connected')}${opt('hdmi:gpu', 'HDMI \u2192 graphics card')}${opt('hdmi:mobo', 'HDMI \u2192 motherboard')}${opt('dp:gpu', 'DisplayPort \u2192 graphics card')}${opt('dp:mobo', 'DisplayPort \u2192 motherboard')}</select></label></div>
         <div class="pc-row"><label>Monitor source <select data-sel="src"><option value="hdmi"${v.rig.monitorSource === 'hdmi' ? ' selected' : ''}>HDMI 1</option><option value="dp"${v.rig.monitorSource === 'dp' ? ' selected' : ''}>DisplayPort 1</option></select></label></div>
+        <div class="pc-row"><button data-act="kb" data-v="${v.rig.keyboard ? 0 : 1}">Keyboard: ${v.rig.keyboard ? 'plugged' : 'unplugged'}</button>
+        <button data-act="mouse" data-v="${v.rig.mouse ? 0 : 1}">Mouse: ${v.rig.mouse ? 'plugged' : 'unplugged'}</button>
+        <button data-act="lan" data-v="${v.rig.lan ? 0 : 1}">LAN cable: ${v.rig.lan ? 'plugged' : 'unplugged'}</button>
+        <span class="lan-led ${v.rig.lan && v.on && v.res?.powered ? 'on' : ''}" title="Network link LED"></span></div>
+        <div class="pc-row"><label>USB stick <select data-sel="usb">${(['none', 'os', 'drivers', 'memtest'] as const).map((u) => `<option value="${u}"${v.rig.usb === u ? ' selected' : ''}>${{ none: 'none', os: 'Bolt OS installer', drivers: 'Driver pack', memtest: 'Memory test' }[u]}</option>`).join('')}</select></label></div>
         ${v.hints && v.res ? `<div class="pc-hint">Hint: ${v.res.log.slice(-1)[0] ?? ''}</div>` : ''}`;
     }
   }

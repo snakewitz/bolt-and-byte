@@ -113,6 +113,7 @@ export function plug(m: MachineState, srcId: string, dstId: string): void {
 
 export function unplug(m: MachineState, srcId: string): void {
   delete m.cables[srcId];
+  if (m.tied) delete m.tied[srcId];
 }
 
 /** Drop cables whose ports no longer exist (part removed). */

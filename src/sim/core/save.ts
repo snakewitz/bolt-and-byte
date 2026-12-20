@@ -36,6 +36,8 @@ export interface SaveGame {
   screwBin: Record<FastenerType, number>;
   /** Successful assembly minigames (quick mode unlocks after a few). */
   minigameWins: number;
+  /** Cable ties left in the drawer. */
+  ties: number;
   nextId: number;
   toolIndex: number;
   notes: string;
@@ -70,6 +72,7 @@ export function newGame(seed: number): SaveGame {
     activeFaults: [],
     screwBin: { ...SCREW_BIN_DEFAULT },
     minigameWins: 0,
+    ties: 25,
     nextId: 1,
     toolIndex: 0,
     notes: '',

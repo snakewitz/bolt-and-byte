@@ -49,6 +49,8 @@ export interface MachineState {
   damage: Record<string, string>;
   /** Plugged cables: source stub port id -> socket port id. */
   cables: Record<string, string>;
+  /** Cables fastened down with a cable tie (source port id). */
+  tied?: Record<string, true>;
 }
 
 export type Level = 'ok' | 'issue' | 'blocked';

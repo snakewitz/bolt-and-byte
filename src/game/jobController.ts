@@ -4,6 +4,7 @@ import { isShopOpen, MINUTES_PER_DAY, minuteOfDay, OPEN_MINUTE } from '../sim/co
 import type { SaveGame } from '../sim/core/save';
 import { DIAGNOSIS_FEE, evaluateQuote, generateJob, isRepaired, level, quoteTotal, settle, type Job, type Quote } from '../sim/jobs/jobs';
 import { newMachine } from '../sim/machine/machine';
+import { tidiness } from '../sim/machine/tidy';
 import type { CustomerDialog } from '../ui/customerDialog';
 import type { AudioManager } from './audio';
 import type { CarryController } from './carry';
@@ -170,7 +171,7 @@ export class JobController {
       ], `Diagnosis fee $${DIAGNOSIS_FEE}. Your workbench must be empty so the PC fits.`);
     } else if (job.state === 'waiting-pickup') {
       const repaired = this.repaired();
-      const st = settle(job, repaired, (s.gameMinutes - job.startedAt) / 60);
+      const st = settle(job, repaired, (s.gameMinutes - job.startedAt) / 60, tidiness(s.build));
       dlg.show(c.name, c.color, st.text, [{ label: `Collect $${st.pay + st.tip}`, run: () => this.collect(repaired) }], repaired ? `Rating ${st.rating}/5${st.tip ? ` \u00b7 tip $${st.tip}` : ''} \u00b7 +${st.xp} XP` : `Rating ${st.rating}/5 \u00b7 +${st.xp} XP`);
     }
   }
@@ -223,7 +224,7 @@ export class JobController {
     const s = this.d.state;
     const job = s.job;
     if (!job) return;
-    const st = settle(job, repaired, (s.gameMinutes - job.startedAt) / 60);
+    const st = settle(job, repaired, (s.gameMinutes - job.startedAt) / 60, tidiness(s.build));
     const before = level(s.xp);
     s.money += st.pay + st.tip;
     s.xp += st.xp;

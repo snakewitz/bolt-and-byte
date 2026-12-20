@@ -5,6 +5,7 @@ import { loupeAt, psuTest } from '../sim/diag/diag';
 import { checkMount } from '../sim/machine/compat';
 import { fastenersFor, slotById } from '../sim/machine/layout';
 import { canRemoveCase, canSetFastener, canUnmount, installCase, mountPart, panelLocked, removeCase, setFastener, unmountPart } from '../sim/machine/machine';
+import { isTied, setTied, tidiness, tooMessyToClose } from '../sim/machine/tidy';
 import { CONN_LABEL, canPlug, plug, portById, unplug } from '../sim/machine/ports';
 import type { FastenerDef, ToolId, HotbarTool } from '../sim/machine/types';
 import type { SaveGame } from '../sim/core/save';
@@ -54,7 +55,7 @@ export class BuildController {
   heldCable: string | null = null;
 
   constructor(private d: BuildDeps) {
-    d.machine.panelBlocked = () => (panelLocked(d.state.build) ? 'Undo the side panel thumbscrews first' : null);
+    d.machine.panelBlocked = () => (panelLocked(d.state.build) ? 'Undo the side panel thumbscrews first' : !d.machine.panelClosed && tooMessyToClose(d.state.build) ? 'The loose cables push the panel open. Tie some of them down first (E on a plugged cable).' : null);
     const def = this.caseDef();
     d.machine.setCase(def);
   }
@@ -131,6 +132,8 @@ export class BuildController {
           } else lines.push('Q \u2013 drop the cable you are holding');
         } else if (connected) lines.push('LMB \u2013 Unplug');
         else if (p.side === 'src') lines.push('LMB \u2013 Pick up cable');
+        const tieSrc = p.side === 'src' ? p.id : dstSrc;
+        if (!this.heldCable && tieSrc) lines.push(isTied(m, tieSrc) ? 'E \u2013 Cut the cable tie' : `E \u2013 Tie the cable down (${state.ties} ties left)`);
         if (tool === 'loupe') lines.push(`\u{1F50D} ${loupeAt(m, state.parts, { port: p.id }) ?? 'Looks fine.'}`);
         return { hit, name: `${p.label} [${CONN_LABEL[p.type]}]${connected ? ' (plugged)' : ''}`, lines, object: null };
       }
@@ -259,7 +262,9 @@ export class BuildController {
 
   /** E on the case: take it off the bench. */
   secondary(h: Hover): void {
-    if (this.busy || h.hit.kind !== 'shell' || this.d.state.heldId) return;
+    if (this.busy) return;
+    if (h.hit.kind === 'port') return this.toggleTie(h.hit.id);
+    if (h.hit.kind !== 'shell' || this.d.state.heldId) return;
     const m = this.d.state.build;
     if (!this.caseDef()) return;
     const ok = canRemoveCase(m);
@@ -269,6 +274,26 @@ export class BuildController {
     this.d.machine.setCase(null);
     if (uid) this.giveToHands(uid);
     this.d.audio.clack(0.8);
+    this.invalidate();
+  }
+
+  private toggleTie(portId: string): void {
+    const { state } = this.d;
+    const m = state.build;
+    const p = portById(m, state.parts, portId);
+    if (!p) return;
+    const src = p.side === 'src' ? p.id : Object.entries(m.cables).find(([, v]) => v === p.id)?.[0];
+    if (!src || !m.cables[src]) return this.fail('Plug the cable in first, then tie it down');
+    if (isTied(m, src)) {
+      setTied(m, src, false);
+      this.d.audio.clack(0.2);
+    } else {
+      if (state.ties <= 0) return this.fail('No cable ties left. More arrive with the marketplace.');
+      state.ties--;
+      setTied(m, src, true);
+      this.d.audio.clack(0.5);
+    }
+    this.d.toast(`Cable tidiness: ${tidiness(m)}/100`);
     this.invalidate();
   }
 

@@ -5,6 +5,7 @@ import type { Rng } from '../core/rng';
 import { fastenersFor, slotsFor, type Parts } from '../machine/layout';
 import { installCase, mountPart, newMachine, setFastener } from '../machine/machine';
 import { autoCable, plug, unplug } from '../machine/ports';
+import { setTied } from '../machine/tidy';
 import type { MachineState } from '../machine/types';
 import type { PartInstance } from '../parts/types';
 
@@ -59,7 +60,7 @@ export interface Job {
 export const DIAGNOSIS_FEE = 25;
 const NAMES = ['Mia', 'Ben', 'Sofia', 'Luca', 'Hannah', 'Omar', 'Elena', 'Noah', 'Priya', 'Jonas', 'Clara', 'Tom'];
 
-const GOOD_RIG = (hasGpu: boolean): Rig => ({ ac: true, psuSwitch: true, monitorCable: 'hdmi', monitorPort: hasGpu ? 'gpu' : 'mobo', monitorSource: 'hdmi' });
+const GOOD_RIG = (hasGpu: boolean): Rig => ({ keyboard: true, mouse: true, lan: true, usb: 'none', ac: true, psuSwitch: true, monitorCable: 'hdmi', monitorPort: hasGpu ? 'gpu' : 'mobo', monitorSource: 'hdmi' });
 
 /** Build a healthy customer PC from a template (everything screwed in and cabled). */
 export function buildCustomerPc(tpl: Template, nextUid: () => string, parts: Record<string, PartInstance>): MachineState {
@@ -84,6 +85,7 @@ export function buildCustomerPc(tpl: Template, nextUid: () => string, parts: Rec
   if (m.paste === null) m.paste = 0.9;
   for (const f of fastenersFor(m, parts)) if (f.type !== 'standoff' && (!f.requires || m.mounts[f.requires])) setFastener(m, f.id, true);
   autoCable(m, parts);
+  for (const src of Object.keys(m.cables)) setTied(m, src, true); // customers' PCs are neat until you mess with them
   return m;
 }
 
@@ -232,14 +234,18 @@ export interface Settlement {
 }
 
 /** Payment when the customer picks the PC up. `hours` = game hours since drop-off. */
-export function settle(job: Job, repaired: boolean, hours: number): Settlement {
+export function settle(job: Job, repaired: boolean, hours: number, tidy = 100): Settlement {
   if (!repaired) return { pay: job.quote ? Math.min(DIAGNOSIS_FEE, quoteTotal(job.quote)) : DIAGNOSIS_FEE, tip: 0, rating: 2, xp: 10, text: 'It is still not working! I will only pay for the diagnosis.' };
   const total = job.quote ? quoteTotal(job.quote) : job.fair;
   const ratio = total / job.fair;
   let rating = ratio <= 1.15 ? 5 : ratio <= 1.35 ? 4 : 3;
   if (hours > 30) rating = Math.max(1, rating - 1);
+  const messy = tidy < 40;
+  if (messy) rating = Math.max(1, rating - 1);
+  const neat = tidy >= 80;
   const tip = rating === 5 ? Math.round(total * 0.1) : 0;
-  return { pay: total, tip, rating, xp: Math.round(40 * job.tier * (rating / 5)) + 20, text: rating >= 4 ? 'Perfect, thank you so much!' : rating === 3 ? 'It works again, but it was pricey.' : 'It works, but that took too long.' };
+  const text = messy ? 'It works, but you left the cables in a mess inside.' : rating >= 4 ? (neat ? 'Perfect, and so tidy inside. Thank you!' : 'Perfect, thank you so much!') : rating === 3 ? 'It works again, but it was pricey.' : 'It works, but that took too long.';
+  return { pay: total, tip, rating, xp: Math.round(40 * job.tier * (rating / 5)) + 20 + (neat ? 10 : 0), text };
 }
 
 export const level = (xp: number): number => Math.floor(Math.sqrt(xp / 100)) + 1;

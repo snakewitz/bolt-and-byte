@@ -1,6 +1,6 @@
 # Status
 
-**Current phase:** P4 complete (MVP loop playable). Next: P5 - see `docs/prompts/2_PHASE_PROMPTS.md`.
+**Current phase:** P5 complete. Next: P6 - see `docs/prompts/2_PHASE_PROMPTS.md`.
 
 ## Done (P0 + P1)
 - P0: Vite + TS strict + Three.js + Vitest, GitHub Pages auto-deploy (Pages source must be "GitHub Actions"), seeded Rng, EventBus, settings store, F3 debug overlay.
@@ -35,6 +35,10 @@
 - Jobs (`sim/jobs/jobs.ts`, 21 tests): 3 customer PC templates by tier, seeded job generator, quote evaluation (budget / fair price), settlement (pay, tip, rating, XP), level curve.
 - Customers (`game/jobController.ts`): arrive during opening hours (every 20-40 game min), walk to the counter, talk with E: accept (workbench must be empty) / decline. Tablet Job tab: ticket, quote form, "notify customer", skip time, level/XP/rating. Customer returns 30 game min after notify, PC is stress-tested, payout + XP + rating, PC leaves.
 - Save v5 (job, offer, xp, ratings, jobsDone, nextArrival).
+
+## Done (P5)
+- Cable management: E on a plugged cable ties it down (uses a cable tie from the drawer, 25 at start; E again cuts it). `sim/machine/tidy.ts`: tidiness 0-100 (untied = 25, heavy power cables count double), airflow factor on CPU cooling (up to 8 %), panel will not close over 8+ loose cables (tidiness < 40), tidiness shown on hover, in the Build tab and in the payout (messy: -1 rating; neat >= 80: +10 XP). Customer PCs arrive neat.
+- Peripherals in the bench PC panel: keyboard, mouse, LAN cable (link LED), USB stick (OS installer / driver pack / memory test). They are used by the software layer in P6.
 
 ## Known issues / notes
 - Customers' parts are replaced from the free crate; the quote "parts" price is just a number until the marketplace (P9) exists.

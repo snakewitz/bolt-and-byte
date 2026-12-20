@@ -11,6 +11,7 @@ import type { HotbarTool } from '../sim/machine/types';
 import { newPartInstance } from '../sim/parts/instance';
 import { repairFault } from '../sim/jobs/jobs';
 import { newMachine } from '../sim/machine/machine';
+import { tidiness } from '../sim/machine/tidy';
 import { machineAabb, panelAabb } from '../sim/world/bench';
 import type { Aabb } from '../sim/world/placement';
 import { SettingsStore, type Quality, type Settings } from '../settings';
@@ -279,6 +280,7 @@ export class Game {
     const r = buildReport(m, this.state.parts);
     const out: { level: 'ok' | 'issue' | 'blocked'; text: string }[] = [{ level: 'ok', text: `${r.mounted} part(s) installed${r.unsecured ? `, ${r.unsecured} screw(s) missing` : ''}${panelLocked(m) ? ' \u00b7 side panel locked' : ''}` }];
     out.push(...r.issues);
+    out.push({ level: tidiness(m) >= 60 ? 'ok' : 'issue', text: `Cable tidiness: ${tidiness(m)}/100 (E on a plugged cable ties it down; ${this.state.ties} ties left)` });
     const bin = Object.entries(this.state.screwBin).map(([k, v]) => `${k} ${v}`).join(' \u00b7 ');
     out.push({ level: 'ok', text: `Screw bin: ${bin}` });
     return out;

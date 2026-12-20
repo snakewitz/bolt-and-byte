@@ -10,7 +10,7 @@ const counter = (): (() => string) => {
   let n = 0;
   return () => `t${++n}`;
 };
-const rig = { ac: true, psuSwitch: true, monitorCable: 'hdmi', monitorPort: 'gpu', monitorSource: 'hdmi' } as const;
+const rig = { keyboard: true, mouse: true, lan: true, usb: 'none', ac: true, psuSwitch: true, monitorCable: 'hdmi', monitorPort: 'gpu', monitorSource: 'hdmi' } as const;
 
 describe('customer PC templates', () => {
   it.each(TEMPLATES.map((t) => [t.id, t] as const))('%s is a healthy, fully assembled PC', (_id, tpl) => {
@@ -84,5 +84,29 @@ describe('job generation, quotes and payment', () => {
     expect(level(0)).toBe(1);
     expect(level(100)).toBe(2);
     expect(level(900)).toBe(4);
+  });
+});
+
+describe('cable management', () => {
+  it('tidiness rises with ties and affects temperature, panel and rating', async () => {
+    const { tidiness, setTied, tooMessyToClose } = await import('../src/sim/machine/tidy');
+    const { simulateBoot } = await import('../src/sim/boot/boot');
+    let n = 0;
+    const g = generateJob(new Rng(3), 3, () => `t${n++}`, 0, 1, { template: 'intel', faults: ['dust'] });
+    const m = g.machine;
+    for (const k of Object.keys(m.cables)) setTied(m, k, false);
+    const messy = tidiness(m);
+    expect(messy).toBe(25);
+    expect(tooMessyToClose(m)).toBe(Object.keys(m.cables).length >= 8);
+    const run = (): number => simulateBoot({ m, parts: g.parts, rig, faults: [], pressed: true, stress: true }).cpuTempC;
+    const hot = run();
+    for (const k of Object.keys(m.cables)) setTied(m, k, true);
+    expect(tidiness(m)).toBe(100);
+    expect(run()).toBeLessThanOrEqual(hot);
+    expect(tooMessyToClose(m)).toBe(false);
+    const job = g.job;
+    job.quote = { diagnosis: 25, labor: 0, parts: 0 };
+    expect(settle(job, true, 1, 20).rating).toBeLessThan(settle(job, true, 1, 100).rating + 1);
+    expect(settle(job, true, 1, 100).xp).toBeGreaterThan(settle(job, true, 1, 60).xp);
   });
 });

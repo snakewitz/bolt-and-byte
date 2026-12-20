@@ -1,9 +1,15 @@
 import { mountedDef, moboOf, slotsFor, type Parts } from '../machine/layout';
 import type { MachineState } from '../machine/types';
+import { airflowFactor } from '../machine/tidy';
 import type { CoolerDef, CpuDef, GpuDef, PsuDef, StorageDef } from '../parts/types';
 
 /** Things around the PC: wall socket, PSU switch, monitor cable/source. Saved with the game. */
 export interface Rig {
+  keyboard: boolean;
+  mouse: boolean;
+  lan: boolean;
+  /** USB stick in the front port. */
+  usb: 'none' | 'os' | 'drivers' | 'memtest';
   ac: boolean;
   psuSwitch: boolean;
   monitorCable: 'none' | 'hdmi' | 'dp';
@@ -11,7 +17,7 @@ export interface Rig {
   monitorSource: 'hdmi' | 'dp';
 }
 
-export const RIG_DEFAULT: Rig = { ac: false, psuSwitch: false, monitorCable: 'none', monitorPort: 'gpu', monitorSource: 'hdmi' };
+export const RIG_DEFAULT: Rig = { keyboard: true, mouse: true, lan: false, usb: 'none', ac: false, psuSwitch: false, monitorCable: 'none', monitorPort: 'gpu', monitorSource: 'hdmi' };
 
 export type Screen = 'off' | 'no-signal' | 'wrong-input' | 'no-boot' | 'os';
 
@@ -134,6 +140,7 @@ export function simulateBoot(inp: BootInput): BootResult {
   const coolerUid = m.mounts['cooler'];
   const dust = f('dust') ? 0.75 : Math.max(0, parts[coolerUid ?? '']?.dust ?? 0);
   cooling *= 1 - 0.75 * dust;
+  cooling *= airflowFactor(m);
   r.cpuTempC = Math.round((inp.ambientC ?? 22) + 23 + 26 * (heat / cooling));
   // RAM stage
   const dimms = slotsFor(m, parts).filter((s) => s.kind === 'dimm' && m.mounts[s.id]);

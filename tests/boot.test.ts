@@ -17,7 +17,7 @@ const mount = (slot: string, defId: string): void => {
   const r = mountPart(m, parts, slot, mk(defId));
   expect(r.level, `${defId}: ${JSON.stringify(r.messages)}`).not.toBe('blocked');
 };
-const GOOD: Rig = { ac: true, psuSwitch: true, monitorCable: 'hdmi', monitorPort: 'gpu', monitorSource: 'hdmi' };
+const GOOD: Rig = { keyboard: true, mouse: true, lan: true, usb: 'none', ac: true, psuSwitch: true, monitorCable: 'hdmi', monitorPort: 'gpu', monitorSource: 'hdmi' };
 
 /** A complete, healthy office PC. */
 function build(opts: { gpu?: boolean; ssd?: boolean } = {}): void {
