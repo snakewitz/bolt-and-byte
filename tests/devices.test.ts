@@ -11,6 +11,8 @@ const store = (data: Record<string, string> = {}) => ({ getItem: (k: string) => 
 describe('feature flags', () => {
   it('are off by default and can be switched on by URL or storage', () => {
     expect(readFlags(store()).console).toBe(false);
+    expect(readFlags(store()).testPc).toBe(true);
+    expect(readFlags(store(), '?flags=-testPc').testPc).toBe(false);
     expect(readFlags(store(), '?flags=console').console).toBe(true);
     expect(readFlags(store({ 'bolt-and-byte:flags': '{"console":true}' })).console).toBe(true);
     expect(readFlags(store({ 'bolt-and-byte:flags': '{oops' })).console).toBe(false);
@@ -18,7 +20,7 @@ describe('feature flags', () => {
   });
   it('hide the console unless enabled', () => {
     expect(availableDevices(DEFAULT_FLAGS)).toHaveLength(0);
-    expect(availableDevices({ console: true }).map((t) => t.id)).toEqual(['console']);
+    expect(availableDevices({ console: true, testPc: true }).map((t) => t.id)).toEqual(['console']);
   });
 });
 

@@ -348,7 +348,9 @@ export class Game {
     const labHolder: { dev: DeviceState | null } = { dev: null };
     for (const type of availableDevices(readFlags(localStorage, location.search))) this.tablet.setExtraTab('Console (beta)', (body) => renderDeviceLab(body, type, labHolder));
     this.crate = new CrateOverlay(root, (id) => this.takePart(id));
+    const testPc = readFlags(localStorage, location.search).testPc;
     this.jobs = new JobController({
+      testPc: () => testPc,
       state: this.state,
       rng: this.rng,
       scene: this.scene,

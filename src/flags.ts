@@ -4,9 +4,11 @@ import type { KeyValueStore } from './sim/core/save';
 export interface Flags {
   /** Proof of concept: a second device type (handheld console) next to PCs. */
   console: boolean;
+  /** Test mode: whenever the workbench is empty, a customer PC with a random fault appears on it (no customers walk in). Disable with `?flags=-testPc`. */
+  testPc: boolean;
 }
 
-export const DEFAULT_FLAGS: Flags = { console: false };
+export const DEFAULT_FLAGS: Flags = { console: false, testPc: true };
 export type FlagId = keyof Flags;
 const KEY = 'bolt-and-byte:flags';
 
@@ -23,6 +25,10 @@ export function readFlags(store: KeyValueStore, search = ''): Flags {
     }
   }
   const q = new URLSearchParams(search).get('flags');
-  if (q) for (const name of q.split(',')) if (name in flags) flags[name as FlagId] = true;
+  if (q) for (const raw of q.split(',')) {
+      const off = raw.startsWith('-');
+      const name = off ? raw.slice(1) : raw;
+      if (name in flags) flags[name as FlagId] = !off;
+    }
   return flags;
 }

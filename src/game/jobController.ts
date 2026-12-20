@@ -26,6 +26,8 @@ export interface JobDeps {
   fx: () => Effects;
   /** Tell the game a dialog opened/closed (frees the mouse). */
   dialogOpen: (open: boolean) => void;
+  /** Test mode: keep a PC with a random fault on the workbench. */
+  testPc: () => boolean;
 }
 
 const DOOR = new THREE.Vector2(2.5, 3.1);
@@ -124,8 +126,36 @@ export class JobController {
 
   // ---- per-frame ----------------------------------------------------------
 
+  private emptyFor = 0;
+
+  /** Test mode: a fresh broken PC appears whenever the workbench is empty. */
+  private testBench(dt: number): void {
+    const s = this.d.state;
+    if (this.npc) this.removeNpc();
+    if (s.build.caseUid) {
+      this.emptyFor = 0;
+      return;
+    }
+    this.emptyFor += dt;
+    if (this.emptyFor < 1.5) return;
+    this.emptyFor = 0;
+    const g = generateJob(this.d.rng, Math.min(3, level(s.xp)), this.nextUid, s.gameMinutes, ++s.jobNo, { regulars: s.regulars });
+    Object.assign(s.parts, g.parts);
+    s.build = g.machine;
+    g.job.state = 'diagnosing';
+    s.job = g.job;
+    s.offer = null;
+    s.hintCharges = this.d.fx().hintCharges;
+    this.d.reloadBench();
+    this.d.toast('Test PC on the workbench. Find the fault! (Tab: ticket)');
+  }
+
   update(dt: number): void {
     const s = this.d.state;
+    if (this.d.testPc()) {
+      this.testBench(dt);
+      return;
+    }
     if (this.npc) {
       if (this.npcMode === 'entering' && this.walk(dt, COUNTER_SPOT.x, COUNTER_SPOT.y)) {
         this.npcMode = 'waiting';
