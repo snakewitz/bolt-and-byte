@@ -786,6 +786,8 @@ export class Game {
     const w = this.root.clientWidth || window.innerWidth;
     const h = this.root.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
+    // HUD scales with the browser window so it reads well on small and big screens
+    document.documentElement.style.setProperty('--ui', String(Math.max(0.85, Math.min(1.6, Math.min(w / 1280, h / 720)))));
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.camera.aspect = w / h;
