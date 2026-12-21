@@ -285,7 +285,7 @@ export class RigWorld {
     const btn = (x: number, id: string, name: string, run: () => void): void => {
       const m = this.block(g, 0.02, 0.012, 0.01, x, panelY - 0.17, 0, 0x3a3d45, 0.5, 0.4);
       m.add(this.proxy(m, 2.4, 3, 4, 0, 0, 0.3));
-      this.d.interaction.register({ id, name, object: m, range: 3.2, modes: MODES, actions: [{ key: 'E', label: 'Press', modes: MODES, run }] });
+      this.d.interaction.register({ id, name, object: m, range: 3.2, modes: MODES, actions: [{ key: 'LMB', label: 'Click: press', modes: MODES, run }] });
     };
     btn(0.2, 'mon-power', 'Monitor power button', () => this.monitorPower());
     this.led.scale.set(0.008, 0.008, 0.004);
@@ -325,7 +325,7 @@ export class RigWorld {
   private monitorPower(): void {
     const m = this.d.state.monitor;
     m.on = !m.on;
-    this.d.audio.switchClick();
+    this.d.audio.monButton();
     this.showOsd(m.on ? 'Monitor on' : 'Monitor off');
     this.d.rig.syncWiring();
   }
@@ -534,7 +534,7 @@ export class RigWorld {
     const g = this.pcGroup;
     // front: power button (cap is part of the case detail) + USB port
     const pbHit = this.proxy(g, 0.045, 0.045, 0.04, 0.035, h / 2 - 0.035, dd / 2 + 0.012);
-    this.d.interaction.register({ id: 'pc-power-btn', name: 'PC power button', object: pbHit, range: 3.2, modes: MODES, actions: [{ key: 'E', label: 'Press power button', modes: MODES, run: () => this.d.rig.press() }] });
+    this.d.interaction.register({ id: 'pc-power-btn', name: 'PC power button', object: pbHit, range: 3.2, modes: MODES, actions: [{ key: 'LMB', label: 'Click: press power button', modes: MODES, run: () => this.d.rig.press() }] });
     const usb = new THREE.Group();
     usb.position.set(-0.03, h / 2 - 0.035, dd / 2 + 0.0005);
     usb.add(socketModel('usb'));
@@ -559,7 +559,7 @@ export class RigWorld {
       this.addPort('pc-ac', g, psu.pos[0] - 0.035, psu.pos[1] + 0.012, rear - 0.001, '-z');
       this.rocker = this.block(g, 0.018, 0.014, 0.009, psu.pos[0] + psu.size[0] * 0.27, psu.pos[1] + 0.012, rear - 0.005, 0xc4231a, 0.4, 0.2);
       const hit = this.proxy(g, 0.05, 0.04, 0.04, psu.pos[0] + psu.size[0] * 0.27, psu.pos[1] + 0.012, rear - 0.012);
-      this.d.interaction.register({ id: 'pc-psu-switch', name: 'PSU power switch', object: hit, range: 3.2, modes: MODES, actions: [{ key: 'E', label: 'Flip PSU switch', modes: MODES, run: () => this.flipPsu() }] });
+      this.d.interaction.register({ id: 'pc-psu-switch', name: 'PSU power switch', object: hit, range: 3.2, modes: MODES, actions: [{ key: 'LMB', label: 'Click: flip PSU switch', modes: MODES, run: () => this.flipPsu() }] });
     }
     // rear: motherboard I/O (LAN and HDMI are usable; USB and audio are decoration)
     if (state.build.mounts['mobo']) {
@@ -597,7 +597,7 @@ export class RigWorld {
 
   private flipPsu(): void {
     const on = !this.d.state.rig.psuSwitch;
-    this.d.audio.switchClick();
+    this.d.audio.rocker();
     this.d.rig.setRig({ psuSwitch: on });
     this.d.toast(`PSU switch: ${on ? 'I (on)' : 'O (off)'}`);
   }

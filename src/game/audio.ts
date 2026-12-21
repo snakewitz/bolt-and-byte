@@ -267,6 +267,27 @@ export class AudioManager {
     this.whineGain.gain.setTargetAtTime(on && whine ? 0.012 : 0, this.ctx.currentTime, 0.3);
   }
 
+  /** Case power button: soft, tactile push with a small thud. */
+  pcButton(): void {
+    this.burst({ dur: 0.025, filter: 'bandpass', freq: 900, q: 2, gain: 0.35 });
+    this.tone(150, 0.07, 0.3, 'sine', 0, 90);
+    this.tone(1800, 0.015, 0.08, 'square', 0.04);
+  }
+
+  /** PSU rocker switch: hard two-stage clack. */
+  rocker(): void {
+    this.burst({ dur: 0.02, filter: 'highpass', freq: 2800, gain: 0.5 });
+    this.tone(420, 0.04, 0.25, 'square', 0, 250);
+    this.burst({ dur: 0.03, filter: 'bandpass', freq: 1800, q: 4, gain: 0.4, when: 0.055 });
+    this.tone(700, 0.03, 0.15, 'square', 0.055);
+  }
+
+  /** Monitor bezel button: light plastic click. */
+  monButton(): void {
+    this.burst({ dur: 0.015, filter: 'highpass', freq: 3500, gain: 0.3 });
+    this.tone(2600, 0.02, 0.07, 'triangle');
+  }
+
   /** PSU rocker / power button click. */
   switchClick(): void {
     this.burst({ dur: 0.03, filter: 'bandpass', freq: 1500, q: 3, gain: 0.4 });

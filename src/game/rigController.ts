@@ -71,7 +71,7 @@ export class RigController {
   }
 
   press(): void {
-    this.d.audio.switchClick();
+    this.d.audio.pcButton();
     if (this.on) {
       this.off();
       this.refresh();

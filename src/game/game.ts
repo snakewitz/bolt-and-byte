@@ -80,8 +80,8 @@ const BENCH_KEYS: [string, string][] = [
   ['C', 'Change view (inside / front / rear)'],
   ['RMB', 'Orbit the camera'],
   ['Wheel', 'Zoom'],
-  ['LMB', 'Drag: rotate PC \u00b7 Click: plug cables \u00b7 Hold: screws'],
-  ['Q E', 'Turn the PC left / right (hold)'],
+  ['LMB', 'Drag: rotate PC \u00b7 Click: buttons, plug cables \u00b7 Hold: screws'],
+  ['Q E', 'Turn the PC left / right (hold, also with a cable in hand)'],
   ['T', 'Turn PC around'],
   ['F', 'Lay the PC down'],
   ['X', 'Side panel on / off'],
@@ -729,11 +729,17 @@ export class Game {
     return (id.startsWith('port:') || id.startsWith('disp:')) && this.interaction.availableActions(this.mode).some((a) => a.key === 'E');
   }
 
+  /** Physical buttons (case power, PSU rocker, monitor bezel) are clicked with the left mouse button. */
+  private buttonTarget(): boolean {
+    const id = this.interaction.current?.id ?? '';
+    return (id === 'pc-power-btn' || id === 'pc-psu-switch' || id === 'mon-power') && this.interaction.availableActions(this.mode).some((a) => a.key === 'LMB');
+  }
+
   private handleGameplayKeys(dt: number): void {
     const k = this.input;
     const mode = this.mode;
     // Workbench: hold Q / E to turn the PC (E keeps its other jobs when pointing at a cable, the board or a removable case)
-    if (mode === 'bench' && !this.carry.heldState && !this.build.heldCable && !this.build.busy) {
+    if (mode === 'bench' && (!this.carry.heldState || !!this.build.heldCable) && !this.build.busy) {
       const eBusy = !!this.hover && this.build.hasSecondary(this.hover);
       const turn = (k.isDown('KeyE') && !eBusy ? 1 : 0) - (k.isDown('KeyQ') ? 1 : 0);
       if (turn) this.machine.rotateBy(turn * dt * 1.8);
@@ -743,7 +749,8 @@ export class Game {
     if (k.wasPressed('KeyQ') && this.build.dropCable()) this.hud.toast('Cable dropped');
     else if (k.wasPressed('KeyQ') && this.carry.heldState) this.carry.tryPlace();
     if (k.wasPressed(KEY_CODES.LMB)) {
-      if (mode === 'bench' && this.hover && this.build.press(this.hover)) {
+      if (this.buttonTarget()) this.interaction.trigger('LMB', mode);
+      else if (mode === 'bench' && this.hover && this.build.press(this.hover)) {
         /* handled by the build logic */
       } else if (this.cableTarget()) this.interaction.trigger('E', mode);
       else if (this.carry.heldState) this.carry.tryPlace();
@@ -751,7 +758,7 @@ export class Game {
     }
     if (k.wasPressed(KEY_CODES.E)) {
       if (mode === 'bench' && this.hover && this.build.hasSecondary(this.hover)) this.build.secondary(this.hover);
-      else if (mode === 'bench' && this.hover) { /* E turns the PC (see above) */ }
+      else if (mode === 'bench' && (this.hover || this.build.heldCable)) { /* E turns the PC (see above); LMB plugs cables */ }
       else this.interaction.trigger('E', mode);
     }
     if (k.wasPressed('KeyT') && mode === 'bench') this.machine.turnAround();
@@ -867,7 +874,7 @@ export class Game {
     setRig: (p: Partial<SaveGame['rig']>): void => this.rig.setRig(p),
     /** Runs the first usable E action of an interactable (like pressing E on it). */
     act: (id: string): boolean => {
-      const a = this.interaction.get(id)?.actions.find((x) => x.key === 'E' && (x.enabled?.() ?? true));
+      const a = this.interaction.get(id)?.actions.find((x) => (x.key === 'E' || x.key === 'LMB') && (x.enabled?.() ?? true));
       a?.run();
       return !!a;
     },

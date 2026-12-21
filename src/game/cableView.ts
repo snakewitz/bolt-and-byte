@@ -100,7 +100,29 @@ const tagMat = (t: ConnType): THREE.SpriteMaterial =>
     return new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true });
   });
 const plain = (key: string, color: number, rough = 0.55, metal = 0.1): THREE.MeshStandardMaterial => memo(key, () => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }));
-const sleeve = (t: ConnType): THREE.Material => plain(`sleeve:${t}`, new THREE.Color(LOOK[t].color).multiplyScalar(0.85).getHex(), 0.75, 0);
+/** Black braided sleeving (like real PSU cables) with a faint tint per cable type; the connector latch + name tag carry the color code. */
+const braid = (): THREE.CanvasTexture =>
+  memo('braidTex', () => new THREE.MeshBasicMaterial({ map: canvasTex(32, 32, (g) => {
+    g.fillStyle = '#6a6c72';
+    g.fillRect(0, 0, 32, 32);
+    g.lineWidth = 3;
+    for (const [c, dir] of [['#9a9ca4', 1], ['#4a4c52', -1]] as const) {
+      g.strokeStyle = c;
+      for (let i = -32; i < 64; i += 8) {
+        g.beginPath();
+        g.moveTo(i, dir === 1 ? 0 : 32);
+        g.lineTo(i + 32, dir === 1 ? 32 : 0);
+        g.stroke();
+      }
+    }
+  }) })).map as THREE.CanvasTexture;
+const sleeve = (t: ConnType): THREE.Material =>
+  memo(`sleeve:${t}`, () => {
+    const tex = braid();
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    const tint = new THREE.Color(0x2b2d32).lerp(new THREE.Color(LOOK[t].color), 0.22);
+    return new THREE.MeshStandardMaterial({ map: tex, color: tint.multiplyScalar(1.7), roughness: 0.85, metalness: 0 });
+  });
 const latchMat = (t: ConnType): THREE.Material => plain(`latch:${t}`, LOOK[t].color, 0.4, 0.1);
 const glowMat = (): THREE.MeshBasicMaterial => memo('glow', () => new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, opacity: 0.5, depthWrite: false }));
 
@@ -181,7 +203,12 @@ export class CableView {
 
   private tube(b: Batch, pts: THREE.Vector3[], type: ConnType): THREE.CatmullRomCurve3 {
     const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-    b.add(`tube:${type}`, sleeve(type), new THREE.TubeGeometry(curve, Math.max(24, pts.length * 8), LOOK[type].r, 6, false));
+    const geo = new THREE.TubeGeometry(curve, Math.max(24, pts.length * 8), LOOK[type].r, 8, false);
+    const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+    const reps = curve.getLength() / 0.012;
+    const circ = 2;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * reps, uv.getY(i) * circ);
+    b.add(`tube:${type}`, sleeve(type), geo);
     return curve;
   }
 

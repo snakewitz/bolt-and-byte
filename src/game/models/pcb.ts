@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BOARD_LAYOUTS } from '../../data/boardLayouts';
 import type { CpuDef, GpuDef, MotherboardDef, RamDef } from '../../sim/parts/types';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, canvasMat, cyl, fanRotor, label, mat } from './kit';
 
 const GOLD = (): THREE.MeshStandardMaterial => mat(0xd4af37, 0.35, 0.9);
@@ -14,7 +15,23 @@ export function buildBoard(d: MotherboardDef): THREE.Group {
   const X = (u: number): number => u / 1000 - w / 2;
   const Z = (v: number): number => v / 1000 - dd / 2;
   const base = -h / 2;
-  box(g, w, 0.0016, dd, mat(d.pcbColor, 0.55, 0.05), 0, base + 0.0008, 0);
+  const pcbHex = `#${d.pcbColor.toString(16).padStart(6, '0')}`;
+  const pcb = canvasMat(256, 256, (c) => {
+    c.fillStyle = pcbHex;
+    c.fillRect(0, 0, 256, 256);
+    c.strokeStyle = 'rgba(255,255,255,0.08)';
+    c.lineWidth = 12;
+    for (let i = -256; i < 512; i += 48) { c.beginPath(); c.moveTo(i, 256); c.lineTo(i + 256, 0); c.stroke(); } // diagonal printed stripes
+    c.strokeStyle = 'rgba(255,255,255,0.07)';
+    c.lineWidth = 1.5;
+    for (let i = 0; i < 70; i++) {
+      const x = Math.random() * 256, y = Math.random() * 256, l = 20 + Math.random() * 50;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + (i % 2 ? l : 0), y + (i % 2 ? 0 : l)); c.stroke(); // traces
+    }
+    c.fillStyle = 'rgba(212,175,55,0.35)';
+    for (let i = 0; i < 90; i++) c.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); // solder pads
+  }, 0.55, 0.05);
+  box(g, w, 0.0016, dd, pcb, 0, base + 0.0008, 0);
   const top = base + 0.0016;
   const put = (bw: number, bh: number, bd: number, m: THREE.Material, u: number, v: number): THREE.Mesh => box(g, bw, bh, bd, m, X(u), top + bh / 2, Z(v));
   const dark = mat(0x16181c, 0.6, 0.2);
@@ -62,6 +79,25 @@ export function buildBoard(d: MotherboardDef): THREE.Group {
   q.name = 'qcode';
   put(0.012, 0.006, 0.02, mat(0x2b2f36), L.u - 100, L.v - 8);
   for (const [uu, vv] of [[L.cpu.u + 55, L.cpu.v - 30], [L.u - 120, 10], [L.u - 40, L.v - 10]] as const) put(0.012, 0.007, 0.012, mat(0xe8e8e8, 0.6), uu, vv);
+  // small parts merged per material: capacitor ring around the socket, VRM chokes, chipset heatsink fins
+  const capG: THREE.BufferGeometry[] = [];
+  const chokeG: THREE.BufferGeometry[] = [];
+  const finG: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    capG.push(new THREE.CylinderGeometry(0.0034, 0.0034, 0.009, 10).translate(X(L.cpu.u + Math.cos(a) * 40), top + 0.0045, Z(L.cpu.v + Math.sin(a) * 40)));
+  }
+  for (let k = 0; k < 8; k++) capG.push(new THREE.CylinderGeometry(0.0045, 0.0045, 0.011, 10).translate(X(L.u - 30 - (k % 4) * 10), top + 0.0055, Z(L.v - 30 - Math.floor(k / 4) * 10)));
+  for (let k = 0; k < 6; k++) chokeG.push(new THREE.BoxGeometry(0.01, 0.0075, 0.01).translate(X(L.cpu.u - 30), top + 0.00375, Z(L.cpu.v - 28 + k * 11)));
+  for (let k = 0; k < 7; k++) finG.push(new THREE.BoxGeometry(0.04, 0.007, 0.0012).translate(X(L.u - 70), top + 0.016, Z(L.v - 66 - 0.017 * 1000 + k * 5.6)));
+  for (const [list, m2] of [[capG, mat(0xaeb2b8, 0.35, 0.8)], [chokeG, mat(0x3b3f46, 0.45, 0.6)], [finG, sink]] as const) {
+    const merged = mergeGeometries(list, false);
+    for (const gg of list) gg.dispose();
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, m2);
+    mesh.castShadow = true;
+    g.add(mesh);
+  }
   label(g, [d.chipset], '#101216', '#cfd3da', 0.034, 0.034, X(L.u - 70), top + 0.0125, Z(L.v - 66));
   return g;
 }
