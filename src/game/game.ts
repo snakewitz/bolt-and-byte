@@ -81,6 +81,7 @@ const BENCH_KEYS: [string, string][] = [
   ['RMB', 'Orbit the camera'],
   ['Wheel', 'Zoom'],
   ['LMB', 'Drag: rotate PC \u00b7 Click: plug cables \u00b7 Hold: screws'],
+  ['Q E', 'Turn the PC left / right (hold)'],
   ['T', 'Turn PC around'],
   ['F', 'Lay the PC down'],
   ['X', 'Side panel on / off'],
@@ -669,7 +670,7 @@ export class Game {
     this.build.holdUpdate(dt, benchActive && inp.isDown('Mouse0'), bh, tool, { x: ((inp.cursorX + 1) / 2) * w, y: ((1 - inp.cursorY) / 2) * hgt });
 
     // Actions / keys
-    if (canTarget && performance.now() - this.overlayClosedAt > 200) this.handleGameplayKeys();
+    if (canTarget && performance.now() - this.overlayClosedAt > 200) this.handleGameplayKeys(dt);
     if (gameplay && this.started) this.handleToolKeys();
 
     // Carry
@@ -714,9 +715,15 @@ export class Game {
     return (id.startsWith('port:') || id.startsWith('disp:')) && this.interaction.availableActions(this.mode).some((a) => a.key === 'E');
   }
 
-  private handleGameplayKeys(): void {
+  private handleGameplayKeys(dt: number): void {
     const k = this.input;
     const mode = this.mode;
+    // Workbench: hold Q / E to turn the PC (E keeps its other jobs when pointing at a cable, the board or a removable case)
+    if (mode === 'bench' && !this.carry.heldState && !this.build.heldCable && !this.build.busy) {
+      const eBusy = !!this.hover && this.build.hasSecondary(this.hover);
+      const turn = (k.isDown('KeyE') && !eBusy ? 1 : 0) - (k.isDown('KeyQ') ? 1 : 0);
+      if (turn) this.machine.rotateBy(turn * dt * 1.8);
+    }
     if (k.wasPressed('KeyR')) this.carry.rotate();
     if (k.wasPressed('KeyF') && mode === 'fps') this.openBox();
     if (k.wasPressed('KeyQ') && this.build.dropCable()) this.hud.toast('Cable dropped');
@@ -729,7 +736,8 @@ export class Game {
       else this.interaction.trigger('LMB', mode);
     }
     if (k.wasPressed(KEY_CODES.E)) {
-      if (mode === 'bench' && this.hover) this.build.secondary(this.hover);
+      if (mode === 'bench' && this.hover && this.build.hasSecondary(this.hover)) this.build.secondary(this.hover);
+      else if (mode === 'bench' && this.hover) { /* E turns the PC (see above) */ }
       else this.interaction.trigger('E', mode);
     }
     if (k.wasPressed('KeyT') && mode === 'bench') this.machine.turnAround();

@@ -92,6 +92,7 @@
 - Inside the PC (v0.14.0, `cableView.ts`): every cable type has its own sleeve color, keyed black connectors with pin faces and latch, name tags on loose cable ends, silkscreen labels at the board sockets, matching free sockets glow while a cable is held, cables run in tidy lanes (loose ones bulge, tied ones hug the board and get tie bands). Geometry is batched per material.
 - Bench camera (v0.14.1): key C cycles overview / inside (case laid, panel off, top-down) / front / rear; HUD goal and bench keys are compact pills that unfold on hover (goal also with H).
 - FOCUS: browser only for now (the Windows app in app/ is paused). HUD scales with the window (--ui), goal bar sits at the very top.
+- Workbench: hold Q / E to turn the PC (E keeps tie/battery/lift-case jobs when aiming at those).
 - TEST MODE (flag `testPc`, default ON): a customer PC with a random fault is always on the workbench; customers do not arrive. To switch off: set `testPc: false` in `DEFAULT_FLAGS` (src/flags.ts) when the user says testing is over. Per session: `?flags=-testPc`.
 - DisplayPort removed from the whole game (HDMI only; no monitor input button; old saves drop DP wires/cables). Case fans spin while the PC runs.
 - Interior: 120 mm case fans (rear exhaust, two lit front intakes) appear when the case is large enough.

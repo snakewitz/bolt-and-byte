@@ -268,6 +268,13 @@ export class BuildController {
     this.d.view.cables.setHeld(this.heldCable, this.d.machine.tilt.worldToLocal(pt));
   }
 
+  /** Does E do something special on this target (tie a cable, swap the battery, lift an empty case)? Otherwise E turns the PC. */
+  hasSecondary(h: Hover): boolean {
+    if (h.hit.kind === 'port') return true;
+    if (h.hit.kind === 'part' && h.hit.id === 'mobo') return true;
+    return h.hit.kind === 'shell' && !this.d.state.heldId && !!this.caseDef() && canRemoveCase(this.d.state.build).ok;
+  }
+
   /** E on the case: take it off the bench. */
   secondary(h: Hover): void {
     if (this.busy) return;
