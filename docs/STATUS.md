@@ -14,6 +14,7 @@
 - v0.16.6: fan animation reworked (spin-up and coast-down, blades crawl visibly under a motion-blur disc instead of aliasing, pitched blades, correct spin axis for GPU/PSU/cooler fans); inserted USB stick is now drawn in the front port and slides in.
 - v0.17.0: PC interior: PSU cable plugs now sit exactly in matching sockets on the PSU face (before they floated 1-4 cm in front, because the stub used the bay size instead of the real PSU length; offsets shared via psuStubOffset), dark painted interior lining, CPU back-plate and cable-routing cut-outs in the tray, 3.5" drive cage with trays and green latches. Smoke draw-call budget raised to 1100.
 - v0.17.1: braided black cable sleeves (color code stays on connector latches + tags), richer mainboard (printed PCB, capacitor ring, chokes, chipset fins); case power button, PSU rocker and monitor button are clicked with LMB (own sounds: soft push, hard clack, light click); E only turns the PC, also with a cable in hand (LMB plugs).
+- v0.17.2: two new cable faults (CPU fan cable unplugged, SATA data cable unplugged).
 - TODO: USB drawer polish, CPU/board close-ups.
 
 ## Done (P0 + P1)

@@ -107,6 +107,7 @@ const slotOf = (m: MachineState, parts: Parts, pred: (inst: PartInstance) => boo
 /** Some faults only make sense on some builds (e.g. a graphics power cable needs a card that has one). */
 export function faultApplies(id: FaultId, tpl: Template): boolean {
   if (id === 'pcie-missing') return (getPart(tpl.gpu) as { power?: string[] }).power?.length !== 0;
+  if (id === 'sata-data-missing') return tpl.storage.slot.startsWith('bay');
   return true;
 }
 
@@ -127,6 +128,10 @@ export function applyFault(id: FaultId, m: MachineState, parts: Record<string, P
       for (const s of Object.keys(m.mounts)) if (s.startsWith('dimm')) m.quality[s] = 0.3;
       break;
     case 'eps-missing': unplug(m, 'psu:eps8-0'); break;
+    case 'cpu-fan-unplugged': unplug(m, 'cooler:fan'); break;
+    case 'sata-data-missing':
+      for (const k of Object.keys(m.cables)) if (k.startsWith('drv:') && k.endsWith(':data')) unplug(m, k);
+      break;
     case 'pcie-missing':
       for (const k of Object.keys(m.cables)) if (k.startsWith('psu:pcie') || k.startsWith('psu:hpwr')) unplug(m, k);
       break;
@@ -166,6 +171,8 @@ export function repairFault(id: FaultId, m: MachineState, parts: Record<string, 
       for (const s of Object.keys(m.mounts)) if (s.startsWith('dimm')) m.quality[s] = 1;
       break;
     case 'eps-missing':
+    case 'cpu-fan-unplugged':
+    case 'sata-data-missing':
     case 'pcie-missing': autoCable(m, parts); break;
     case 'paste-dried': m.paste = 0.9; break;
     case 'cpu-pins':

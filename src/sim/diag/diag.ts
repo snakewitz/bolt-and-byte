@@ -26,6 +26,8 @@ export function loupeAt(m: MachineState, parts: Parts, target: LoupeTarget): str
   if (target.port === 'case:fp' && m.damage['fp']) return FAULTS['fp-misplugged'].sign;
   if (p.side === 'src' && !m.cables[p.id]) {
     if (p.type === 'eps8') return FAULTS['eps-missing'].sign;
+    if (p.type === 'fan') return FAULTS['cpu-fan-unplugged'].sign;
+    if (p.type === 'sata-data') return FAULTS['sata-data-missing'].sign;
     if (p.type === 'pcie8' || p.type === 'pcie6' || p.type === 'hpwr') return FAULTS['pcie-missing'].sign;
   }
   return null;
