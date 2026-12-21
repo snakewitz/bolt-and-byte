@@ -311,11 +311,22 @@ export class JobController {
   sendQuote(q: Quote): string {
     const job = this.d.state.job;
     if (!job || job.state !== 'diagnosing') return 'There is nothing to quote right now.';
+    if (!(q.price > 0)) return 'Enter a price first.';
     const r = evaluateQuote(job, q);
-    if (!r.accept) return `${job.customer.name}: ${r.text}`;
-    job.quote = q;
-    job.state = 'repairing';
-    return `${job.customer.name}: ${r.text} (total $${quoteTotal(q)})`;
+    job.rounds = (job.rounds ?? 0) + 1;
+    job.lastReply = r.text;
+    if (r.accept) {
+      job.quote = q;
+      job.state = 'repairing';
+      job.counter = undefined;
+      return `${job.customer.name}: ${r.text} (deal at $${quoteTotal(q)})`;
+    }
+    if (r.leave) {
+      this.finish(job);
+      return `${job.customer.name}: ${r.text}`;
+    }
+    job.counter = r.counter ?? undefined;
+    return `${job.customer.name}: ${r.text}`;
   }
 
   notify(): string {

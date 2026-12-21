@@ -94,6 +94,7 @@
 - FOCUS: browser only for now (the Windows app in app/ is paused). HUD scales with the window (--ui), goal bar sits at the very top.
 - Workbench: hold Q / E to turn the PC (E keeps tie/battery/lift-case jobs when aiming at those).
 - ESC closes the pause menu again (if the browser refuses to recapture the mouse: "click to keep playing"); used hint charges stay visible in Tab > Job > Knowledge base.
+- Price negotiation (v0.15.1): one price instead of diagnosis/labor/parts; 3 offers, customer counters and gives in a little each round, then walks out (traits change how stubborn they are). Logic in sim/jobs willingToPay + evaluateQuote.
 - Test mode (broken PC always on the bench) is OFF by default now; enable per session with `?flags=testPc`. Normal customers arrive again.
 - DisplayPort removed from the whole game (HDMI only; no monitor input button; old saves drop DP wires/cables). Case fans spin while the PC runs.
 - Interior: 120 mm case fans (rear exhaust, two lit front intakes) appear when the case is large enough.

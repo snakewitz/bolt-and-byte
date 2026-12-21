@@ -3,7 +3,7 @@ import { FAULTS, type FaultId } from '../src/data/faults';
 import { simulateBoot } from '../src/sim/boot/boot';
 import { Rng } from '../src/sim/core/rng';
 import { allLoupeSigns, psuTest } from '../src/sim/diag/diag';
-import { TEMPLATES, applyFault, faultApplies, buildCustomerPc, evaluateQuote, generateJob, isRepaired, level, repairFault, settle } from '../src/sim/jobs/jobs';
+import { TEMPLATES, applyFault, faultApplies, buildCustomerPc, evaluateQuote, generateJob, isRepaired, level, repairFault, settle, willingToPay } from '../src/sim/jobs/jobs';
 import { softwareIssues } from '../src/sim/software/software';
 import type { PartInstance } from '../src/sim/parts/types';
 
@@ -64,13 +64,29 @@ describe('job generation, quotes and payment', () => {
 
   it('customers accept fair quotes and decline overpriced ones', () => {
     const { job } = generateJob(new Rng(3), 1, counter(), 0, 1);
-    expect(evaluateQuote(job, { diagnosis: 25, labor: job.fair - 25, parts: 0 }).accept).toBe(true);
-    expect(evaluateQuote(job, { diagnosis: 25, labor: job.fair * 3, parts: 0 }).accept).toBe(false);
+    expect(evaluateQuote(job, { price: job.fair }).accept).toBe(true);
+    const r = evaluateQuote(job, { price: job.fair * 3 });
+    expect(r.accept).toBe(false);
+    expect(r.counter).toBeGreaterThan(0);
+  });
+
+  it('haggling: a counter-offer is accepted, and the customer leaves after three refusals', () => {
+    const { job } = generateJob(new Rng(3), 1, counter(), 0, 1);
+    const r = evaluateQuote(job, { price: job.budget }, 0);
+    if (!r.accept) expect(evaluateQuote(job, { price: r.counter! }, 1).accept).toBe(true);
+    const high = job.budget * 2;
+    expect(evaluateQuote(job, { price: high }, 0).leave).toBe(false);
+    expect(evaluateQuote(job, { price: high }, 1).leave).toBe(false);
+    expect(evaluateQuote(job, { price: high }, 2).leave).toBe(true);
+    // every round they pay a little more, never above their budget
+    expect(willingToPay(job, 2)).toBe(job.budget);
+    expect(willingToPay(job, 1)).toBeLessThanOrEqual(job.budget);
+    expect(willingToPay(job, 0)).toBeLessThanOrEqual(willingToPay(job, 1));
   });
 
   it('pays the quote when repaired, only the diagnosis fee when not', () => {
     const { job } = generateJob(new Rng(4), 2, counter(), 0, 1);
-    job.quote = { diagnosis: 25, labor: job.fair - 25, parts: 0 };
+    job.quote = { price: job.fair };
     const ok = settle(job, true, 4);
     expect(ok.pay).toBe(job.fair);
     expect(ok.rating).toBe(5);
@@ -106,7 +122,7 @@ describe('cable management', () => {
     expect(run()).toBeLessThanOrEqual(hot);
     expect(tooMessyToClose(m)).toBe(false);
     const job = g.job;
-    job.quote = { diagnosis: 25, labor: 0, parts: 0 };
+    job.quote = { price: 25 };
     expect(settle(job, true, 1, 20).rating).toBeLessThan(settle(job, true, 1, 100).rating + 1);
     expect(settle(job, true, 1, 100).xp).toBeGreaterThan(settle(job, true, 1, 60).xp);
   });

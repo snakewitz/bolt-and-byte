@@ -30,10 +30,9 @@ export const TEMPLATES: Template[] = [
   { id: 'intel', label: 'Intel gaming PC', tier: 3, caseId: 'case-corsair-4000d-airflow', mobo: 'mb-msi-pro-z690-a-wifi', cpu: 'cpu-intel-core-i5-12600k', cooler: 'cooler-coolermaster-hyper-212', ram: ['ram-corsair-vengeance-ddr5-16-5600', 'ram-corsair-vengeance-ddr5-16-5600'], gpu: 'gpu-sapphire-pulse-rx-7800-xt', psu: 'psu-corsair-rm750x', storage: { slot: 'm2-0', id: 'sto-wd-blue-sn570-500' } },
 ];
 
+/** One price, negotiated with the customer. (Old saves stored diagnosis + labor + parts; quoteTotal still reads those.) */
 export interface Quote {
-  diagnosis: number;
-  labor: number;
-  parts: number;
+  price: number;
 }
 
 export type JobState = 'offered' | 'diagnosing' | 'quoted' | 'repairing' | 'waiting-pickup' | 'done' | 'declined';
@@ -56,6 +55,10 @@ export interface Job {
   state: JobState;
   /** A hint charge was used on this job: keep showing the knowledge base. */
   hinted?: boolean;
+  /** Price offers made so far and the customer's last counter-offer (negotiation). */
+  rounds?: number;
+  counter?: number;
+  lastReply?: string;
   quote: Quote | null;
   startedAt: number;
   /** Game minute when the customer comes back (set by "notify"). */
@@ -254,16 +257,39 @@ export function generateJob(rng: Rng, tier: number, nextUid: () => string, now: 
 }
 
 export function quoteTotal(q: Quote): number {
-  return q.diagnosis + q.labor + q.parts;
+  const legacy = q as Quote & { diagnosis?: number; labor?: number; parts?: number };
+  return legacy.price ?? (legacy.diagnosis ?? 0) + (legacy.labor ?? 0) + (legacy.parts ?? 0);
 }
 
-export function evaluateQuote(job: Job, q: Quote): { accept: boolean; text: string } {
-  const total = quoteTotal(q);
-  if (total <= 0) return { accept: true, text: 'Free? Sure, thank you!' };
-  const counter = Math.min(job.budget, Math.round(job.fair * 1.2));
-  if (total > job.budget) return { accept: false, text: `Sorry, that is more than I can spend. How about $${counter}?` };
-  if (total > job.fair * 1.35) return { accept: false, text: `That seems way too expensive for this repair. I would pay $${counter}.` };
-  return { accept: true, text: 'Okay, that sounds fair. Please go ahead.' };
+/** How many offers a customer listens to before walking out. */
+export const MAX_ROUNDS = 3;
+/** Share of the way from "fair" to "budget" that a customer pays in the first round (they give in more every round). */
+const OPENING: Record<Trait, number> = { normal: 0.35, patient: 0.4, impatient: 0.55, cheap: 0.1, generous: 0.65 };
+
+/** The most this customer pays in negotiation round `round` (0 = first offer). */
+export function willingToPay(job: Job, round: number): number {
+  const open = OPENING[job.trait ?? 'normal'];
+  const share = Math.min(1, open + ((1 - open) * round) / (MAX_ROUNDS - 1));
+  return Math.round(job.fair + (job.budget - job.fair) * share);
+}
+
+export interface Reply {
+  accept: boolean;
+  /** The customer gave up and leaves. */
+  leave: boolean;
+  /** What the customer would pay right now (when not accepting). */
+  counter: number | null;
+  text: string;
+}
+
+/** The customer's answer to the player's price. `round` = offers made before this one. */
+export function evaluateQuote(job: Job, q: Quote, round = job.rounds ?? 0): Reply {
+  const price = quoteTotal(q);
+  const will = willingToPay(job, round);
+  if (price <= will) return { accept: true, leave: false, counter: null, text: price <= job.fair * 0.9 ? 'That is cheap, deal! Thank you!' : 'Okay, that sounds fair. Deal, please go ahead.' };
+  if (round >= MAX_ROUNDS - 1) return { accept: false, leave: true, counter: null, text: 'No, that is too expensive for me. I will take it somewhere else. Bye.' };
+  const counter = Math.min(job.budget, will); // what they pay right now; next round they stretch a bit further
+  return { accept: false, leave: false, counter, text: price > job.budget ? `That is way more than I can spend. I could do $${counter}.` : `Hmm, that is a bit much. How about $${counter}?` };
 }
 
 export interface Settlement {

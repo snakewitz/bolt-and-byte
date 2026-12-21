@@ -1,6 +1,6 @@
 import { FAULTS } from '../data/faults';
 import { CATEGORY_LABELS, PART_CATALOG } from '../data/parts';
-import { DIAGNOSIS_FEE, quoteTotal, type Job, type Quote } from '../sim/jobs/jobs';
+import { MAX_ROUNDS, quoteTotal, type Job, type Quote } from '../sim/jobs/jobs';
 
 /** The shop tablet (Tab): Job / Build / Notes / Catalog tabs. */
 export interface JobApi {
@@ -129,24 +129,23 @@ export class Tablet {
       this.text(card, `Customer says: \u201C${job.symptom}\u201D`);
       this.text(card, `State: ${job.state}`, 'muted');
       if (job.state === 'diagnosing') {
-        const q: Quote = job.quote ?? { diagnosis: DIAGNOSIS_FEE, labor: 0, parts: 0 };
+        const left = MAX_ROUNDS - (job.rounds ?? 0);
+        if (job.lastReply) this.text(card, `\u201C${job.lastReply}\u201D`);
+        this.text(card, `Name your price. The customer haggles: ${left} offer${left === 1 ? '' : 's'} left before they walk out. Add up diagnosis, labor and parts.`, 'muted');
         const row = document.createElement('p');
-        const mk = (label: string, id: string, v: number): void => {
-          row.append(`${label} $`);
-          const i = document.createElement('input');
-          i.type = 'number';
-          i.min = '0';
-          i.id = id;
-          i.value = String(v);
-          row.append(i, ' ');
-        };
-        mk('diagnosis', 'q-d', q.diagnosis);
-        mk('labor', 'q-l', q.labor);
-        mk('parts', 'q-p', q.parts);
+        row.append('Your price $');
+        const i = document.createElement('input');
+        i.type = 'number';
+        i.min = '1';
+        i.id = 'q-price';
+        i.value = String(job.counter ?? '');
+        i.placeholder = 'price';
+        row.append(i);
         card.appendChild(row);
-        this.btn(card, 'Send quote to customer', () => {
-          const v = (id: string): number => Math.max(0, Number((card.querySelector(`#${id}`) as HTMLInputElement).value) || 0);
-          act(() => api.sendQuote({ diagnosis: v('q-d'), labor: v('q-l'), parts: v('q-p') }));
+        if (job.counter) this.btn(card, `Accept the customer's $${job.counter}`, () => act(() => api.sendQuote({ price: job.counter! })));
+        this.btn(card, 'Make offer', () => {
+          const v = Math.max(0, Number((card.querySelector('#q-price') as HTMLInputElement).value) || 0);
+          act(() => api.sendQuote({ price: v }));
         });
       } else if (job.quote) this.text(card, `Agreed price: $${quoteTotal(job.quote)}`);
       if (job.state === 'repairing') this.btn(card, 'Repair done: notify customer', () => act(api.notify));

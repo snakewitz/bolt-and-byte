@@ -898,7 +898,7 @@ export class Game {
       this.state.nextArrival = 0;
     },
     talk: (): void => this.jobs.talk(),
-    quote: (d: number, l: number, p: number): string => this.jobs.sendQuote({ diagnosis: d, labor: l, parts: p }),
+    quote: (price: number): string => this.jobs.sendQuote({ price }),
     notifyJob: (): string => this.jobs.notify(),
     skipTime: (): string => this.jobs.skip(),
     repairJob: (): void => {

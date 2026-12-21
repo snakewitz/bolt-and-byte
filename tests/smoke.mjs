@@ -150,7 +150,7 @@ try {
   await page.click('.cust-btns button');
   let ji = await api('jobInfo');
   check(ji.state === 'diagnosing' && ji.caseOnBench, `job accepted and PC on the bench (${JSON.stringify(ji)})`);
-  check((await api('quote', ji.fair, 0, 0)).includes('total'), 'a fair quote is accepted');
+  check((await api('quote', ji.fair)).includes('deal'), 'a fair price is accepted');
   await api('repairJob');
   await api('notifyJob');
   await api('skipTime');
