@@ -15,6 +15,7 @@
 - v0.17.0: PC interior: PSU cable plugs now sit exactly in matching sockets on the PSU face (before they floated 1-4 cm in front, because the stub used the bay size instead of the real PSU length; offsets shared via psuStubOffset), dark painted interior lining, CPU back-plate and cable-routing cut-outs in the tray, 3.5" drive cage with trays and green latches. Smoke draw-call budget raised to 1100.
 - v0.17.1: braided black cable sleeves (color code stays on connector latches + tags), richer mainboard (printed PCB, capacitor ring, chokes, chipset fins); case power button, PSU rocker and monitor button are clicked with LMB (own sounds: soft push, hard clack, light click); E only turns the PC, also with a cable in hand (LMB plugs).
 - v0.17.2: two new cable faults (CPU fan cable unplugged, SATA data cable unplugged).
+- v0.17.3: new fault: 24-pin power cable unplugged.
 - TODO: USB drawer polish, CPU/board close-ups.
 
 ## Done (P0 + P1)

@@ -26,6 +26,7 @@ export function loupeAt(m: MachineState, parts: Parts, target: LoupeTarget): str
   if (target.port === 'case:fp' && m.damage['fp']) return FAULTS['fp-misplugged'].sign;
   if (p.side === 'src' && !m.cables[p.id]) {
     if (p.type === 'eps8') return FAULTS['eps-missing'].sign;
+    if (p.type === 'atx24') return FAULTS['atx24-missing'].sign;
     if (p.type === 'fan') return FAULTS['cpu-fan-unplugged'].sign;
     if (p.type === 'sata-data') return FAULTS['sata-data-missing'].sign;
     if (p.type === 'pcie8' || p.type === 'pcie6' || p.type === 'hpwr') return FAULTS['pcie-missing'].sign;
@@ -41,7 +42,7 @@ export function allLoupeSigns(m: MachineState, parts: Parts): string[] {
     if (t) out.push(t);
   }
   const gpu = mountedDef(m, parts, 'pcie-0') as GpuDef | null;
-  const ports = ['psu:eps8-0', 'case:fp', ...(gpu ? gpu.power.map((_, i) => `psu:pcie8-${i}`) : [])];
+  const ports = ['psu:atx24', 'psu:eps8-0', 'case:fp', ...(gpu ? gpu.power.map((_, i) => `psu:pcie8-${i}`) : [])];
   for (const id of ports) {
     const t = loupeAt(m, parts, { port: id });
     if (t) out.push(t);

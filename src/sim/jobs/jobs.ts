@@ -129,6 +129,7 @@ export function applyFault(id: FaultId, m: MachineState, parts: Record<string, P
       break;
     case 'eps-missing': unplug(m, 'psu:eps8-0'); break;
     case 'cpu-fan-unplugged': unplug(m, 'cooler:fan'); break;
+    case 'atx24-missing': unplug(m, 'psu:atx24'); break;
     case 'sata-data-missing':
       for (const k of Object.keys(m.cables)) if (k.startsWith('drv:') && k.endsWith(':data')) unplug(m, k);
       break;
@@ -172,6 +173,7 @@ export function repairFault(id: FaultId, m: MachineState, parts: Record<string, 
       break;
     case 'eps-missing':
     case 'cpu-fan-unplugged':
+    case 'atx24-missing':
     case 'sata-data-missing':
     case 'pcie-missing': autoCable(m, parts); break;
     case 'paste-dried': m.paste = 0.9; break;
