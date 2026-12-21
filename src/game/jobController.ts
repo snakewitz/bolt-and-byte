@@ -30,8 +30,8 @@ export interface JobDeps {
   testPc: () => boolean;
 }
 
-const DOOR = new THREE.Vector2(2.5, 3.1);
-const COUNTER_SPOT = new THREE.Vector2(-1.5, 1.75);
+const DOOR = new THREE.Vector2(0, 5.6);
+const COUNTER_SPOT = new THREE.Vector2(-1.5, 2.1);
 const SPEED = 1.5;
 
 type NpcMode = 'entering' | 'waiting' | 'leaving';

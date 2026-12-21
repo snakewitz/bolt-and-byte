@@ -120,7 +120,7 @@ describe('save migration', () => {
     expect(s.items.length).toBeGreaterThan(0);
     expect(s.build.caseUid).toBeNull();
     expect(s.screwBin.mobo).toBeGreaterThan(0);
-    expect(s.player.x).toBe(1);
+    expect(s.player.x).toBe(-0.3); // pre-v9 saves start behind the new counter
     expect(s.money).toBe(50);
   });
   it('drops a dangling held id and keeps item positions', () => {

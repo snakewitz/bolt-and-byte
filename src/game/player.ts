@@ -16,8 +16,8 @@ const SPRINT = 4.4;
 
 export class PlayerController {
   readonly camera: THREE.PerspectiveCamera;
-  position = new THREE.Vector3(0, 0, 2.2);
-  yaw = 0;
+  position = new THREE.Vector3(-0.3, 0, 0.05);
+  yaw = Math.PI;
   pitch = 0;
   private vel = new THREE.Vector3();
   private tmp = new THREE.Vector3();

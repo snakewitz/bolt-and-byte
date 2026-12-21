@@ -3,7 +3,7 @@ import { ITEM_KINDS } from './items';
 
 /** Shared constants between the 3D shop and the sim (surface heights, shelf geometry). */
 export const SURFACE_Y = { counter: 1.01, bench: 0.93, test: 0.93, desk: 0.83, tray: 0.95 } as const;
-export const SHELF = { x: 3.75, zs: [-1.4, -0.1, 1.2] as const, levelY: [0.15, 0.6, 1.05, 1.5] as const };
+export const SHELF = { x: 3.75, zs: [-1.9, -0.75, 0.4] as const, levelY: [0.15, 0.6, 1.05, 1.5] as const };
 
 function at(id: string, kind: string, x: number, surfaceY: number, z: number, rotY = 0): ItemState {
   const k = ITEM_KINDS[kind];
@@ -20,7 +20,7 @@ export function initialItems(): ItemState[] {
     at('i-s3', 'parts-box-s', SHELF.x, l2, s0),
     at('i-m1', 'parts-box-m', SHELF.x, l0, s1),
     at('i-m2', 'parts-box-m', SHELF.x, l2, s1 + 0.1),
-    at('i-tools', 'tool-case', -2.2, SURFACE_Y.counter, 0.8),
-    at('i-del', 'delivery-box', 0.9, 0, 2.8),
+    at('i-tools', 'tool-case', -2.2, SURFACE_Y.counter, 1.0),
+    at('i-del', 'delivery-box', 1.6, 0, 5.0),
   ];
 }

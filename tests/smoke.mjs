@@ -46,11 +46,14 @@ try {
 
   await api('start');
   await api('setTime', 12 * 60);
-  await api('teleport', 0.2, 0.2, 0, -0.1);
+  await api('teleport', -0.3, 0.05, Math.PI, -0.1);
   await shot('1-shop');
+  await api('teleport', 0.6, 0.1, 0, -0.12);
+  await shot('1b-workshop');
+  await api('teleport', -0.3, 0.05, Math.PI, -0.1);
 
   // pick up the tool case from the counter, look at the counter, check ghost + place
-  await api('teleport', -1.5, -0.4, Math.PI, -0.55);
+  await api('teleport', -2.2, 0.1, Math.PI, -0.55);
   await page.waitForTimeout(200);
   await api('pickUp', 'i-tools');
   check((await api('held')) === 'i-tools', 'pickUp should hold i-tools');
@@ -142,7 +145,7 @@ try {
   await api('leaveBench');
   await api('clearBench');
   await api('setTime', 10 * 60);
-  await api('teleport', -1.5, 2.6, 0, -0.1);
+  await api('teleport', -1.5, 3.0, 0, -0.1);
   await api('forceArrival');
   await page.waitForFunction(() => window.__game.game.testApi.jobInfo().waiting, null, { timeout: 40000 });
   await api('talk');
@@ -188,14 +191,14 @@ try {
   await api('overlay', 'none');
   await api('setTime', 3 * 1440 + 600);
   await page.waitForFunction(() => window.__game.game.testApi.items().some((i) => i.id.startsWith('box:')), null, { timeout: 8000 });
-  await api('teleport', 0.9, 2.2, 0, -0.3);
+  await api('teleport', 1.0, 4.4, Math.PI, -0.6);
   await api('pickUp', (await api('items')).find((i) => i.id.startsWith('box:')).id);
   await api('openBox');
   const heldId = await api('held');
   check(heldId !== null && !heldId.startsWith('box:'), 'opening the delivery box puts the part into the hands');
   await api('discardHeld');
   await api('setTime', 23 * 60);
-  await api('teleport', 0.2, 0.2, 0, -0.1);
+  await api('teleport', -0.3, 0.05, Math.PI, -0.1);
   await shot('4-night');
   await api('overlay', 'pause');
   await shot('5-pause');

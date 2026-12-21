@@ -10,7 +10,7 @@ import type { PartInstance } from '../parts/types';
 import { BENCH_DEFAULT, type BenchState } from '../world/bench';
 import type { ItemState } from '../world/placement';
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export const SCREW_BIN_DEFAULT: Record<FastenerType, number> = { standoff: 12, mobo: 30, psu: 30, bracket: 20, m2: 10, drive: 30, fan: 30, thumb: 6 };
 
@@ -84,7 +84,7 @@ export function newGame(seed: number): SaveGame {
     savedAt: 0,
     rngState: seed >>> 0,
     gameMinutes: 9 * 60,
-    player: { x: 0, y: 0, z: 2.2, yaw: 0, pitch: 0 },
+    player: { x: -0.3, y: 0, z: 0.05, yaw: Math.PI, pitch: 0 },
     money: 500,
     items: initialItems(),
     heldId: null,
@@ -142,6 +142,14 @@ export function deserialize(json: string): SaveGame {
   merged.monitor = { ...MONITOR_DEFAULT, ...(o['monitor'] as Partial<Monitor> | undefined) };
   // v7 -> v8: cables are physical now. Everything that used to be a switch in the old PC panel starts unplugged.
   if (version < 8) merged.rig = { ...merged.rig, ac: false, lan: false, keyboard: true, mouse: true, monitorCable: 'none', monitorPower: false };
+  // v8 -> v9: new building. Default stock moves to the new shelves, deliveries to the new mat, the player behind the counter.
+  if (version < 9) {
+    merged.player = { ...merged.player, x: -0.3, z: 0.05, yaw: Math.PI };
+    const fresh = initialItems();
+    const kept = (Array.isArray(merged.items) ? merged.items : []).filter((i) => !i.id.startsWith('i-') && !i.id.startsWith('box:'));
+    const boxes = (Array.isArray(merged.items) ? merged.items : []).filter((i) => i.id.startsWith('box:')).map((i, n) => ({ ...i, x: 1.0 + (n % 3) * 0.55, y: 0, z: 5.25 - Math.floor(n / 3) * 0.4 }));
+    merged.items = [...fresh, ...kept, ...boxes];
+  }
   if (!Array.isArray(merged.activeFaults)) merged.activeFaults = [];
   merged.screwBin = { ...SCREW_BIN_DEFAULT, ...(o['screwBin'] as Partial<SaveGame['screwBin']> | undefined) };
   merged.build = { ...newMachine(), ...(o['build'] as Partial<MachineState> | undefined) };

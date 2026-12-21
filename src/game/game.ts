@@ -592,7 +592,7 @@ export class Game {
     if (this.state.orders.length === 0) return;
     for (const o of dueOrders(this.state)) {
       const n = this.state.items.filter((i) => i.id.startsWith('box:')).length;
-      this.carry.addItem({ id: `box:${o.id}`, kind: 'delivery-box', x: 0.45 + (n % 5) * 0.5, y: 0, z: 3.0 - Math.floor(n / 5) * 0.4, rotY: 0 });
+      this.carry.addItem({ id: `box:${o.id}`, kind: 'delivery-box', x: 1.0 + (n % 3) * 0.55, y: 0, z: 5.25 - Math.floor(n / 3) * 0.4, rotY: 0 });
       o.status = 'arrived';
       this.audio.bell();
       this.hud.toast(`A delivery arrived: ${getPart(o.partId).name}`);

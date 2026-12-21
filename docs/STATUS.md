@@ -2,6 +2,12 @@
 
 **Current phase:** P11 complete (compact slice). All planned phases are done; next = playtest feedback / polish - see `docs/prompts/2_PHASE_PROMPTS.md`.
 
+## v0.16.0 - new shop building
+- Layout: entrance (z=+6) -> sales floor (decoration: slatwalls with monitors/boxed parts, glass display counters, round table, herringbone floor) -> counter across the room (z=1.0) -> workshop behind it. New games spawn behind the counter looking at the door (`SPAWN` in `src/game/shopRoom.ts`; save v9 migrates old saves, moves default stock/deliveries).
+- Code: `shopKit.ts` (box merging per material, keeps draw calls low), `shop.ts` (shell, counter, door, lights), `shopSales.ts` (sales floor), `shopWork.ts` (bench shelf, microscope, soldering station, pegboard, drawer organizer, tool chest, shelves, desk).
+- Customers: DOOR (0,5.6), COUNTER_SPOT (-1.5,2.1). Deliveries land on the mat at (1.6,5.0).
+- TODO next slices: real cable boxes (full of that cable), replace labelled boxes (Toolbox/parts boxes) by purposeful item models.
+
 ## Done (P0 + P1)
 - P0: Vite + TS strict + Three.js + Vitest, GitHub Pages auto-deploy (Pages source must be "GitHub Actions"), seeded Rng, EventBus, settings store, F3 debug overlay.
 - P1 shop: procedural room with counter, workbench + lamp + tray, test station, 3 open shelf units (4 levels each), shop computer desk, door (swings + bell), posters/whiteboard, stool, bin, crates, plant; day/night light cycle (sun, sky, window), opening hours 09-18 (OPEN/CLOSED badge, bell).
