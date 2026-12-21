@@ -8,6 +8,7 @@
 - Customers: DOOR (0,5.6), COUNTER_SPOT (-1.5,2.1). Deliveries land on the mat at (1.6,5.0).
 - v0.16.1: cable cabinet now holds three open bins heaped with coiled cables (power/HDMI/LAN); removed purposeless items (tool-case, parts boxes; old saves are cleaned); shelves hold static labelled storage bins; glitching whiteboard removed. Delivery box (real package) is the only box item left.
 - v0.16.2: more detailed part models (GPU fan blades/heatpipes/vents/power pins, RAM spreader + gold fingers, PSU labelled modular panel + fan, tower cooler heatpipes + fan, board rear ports/VRM fins/M.2 covers); hover prompt is now small and sits next to the crosshair.
+- v0.16.3: Esc from the pause menu no longer reopens the menu when the browser drops/refuses the mouse lock (2.5 s grace, click to re-capture).
 - TODO: USB drawer polish, CPU/board close-ups.
 
 ## Done (P0 + P1)
