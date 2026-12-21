@@ -135,18 +135,15 @@ export function buildWorkshop(kit: ShopKit): void {
   kit.solid(0, 0.4, -3.3, -2.9, 0.45);
   kit.box(0.35, 0.05, 0.35, 0.1, 0.5, -2.3, mat(0x2d6a4f, 0.7), { block: true });
   for (const [dx, dz] of [[-0.12, -0.12], [0.12, -0.12], [-0.12, 0.12], [0.12, 0.12]] as const) kit.box(0.04, 0.5, 0.04, 0.1 + dx, 0.25, -2.3 + dz, steel, { block: true, cast: false });
-  const wb = poster(1.4, 0.9, (g, w, h) => {
-    g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#2a5db0'; g.font = 'bold 22px system-ui'; g.textAlign = 'left';
-    g.fillText('TODAY', 12, 30); g.fillStyle = '#333'; g.font = '18px system-ui';
-    ['[ ] Open shop 09:00', '[ ] Fix customer PCs', '[ ] Order parts', '[ ] Tidy cables!'].forEach((l, i) => g.fillText(l, 12, 62 + i * 30));
-  });
-  wb.position.set(maxX - 0.03, 1.8, 0.1);
-  wb.rotation.y = -Math.PI / 2;
-  group.add(wb);
 
   // Open shelving along the right wall (stock lives here)
-  const shelfColors = [0x6b7f95, 0xa0a66b, 0xb5785b, 0x7d6b95];
+  const binLabels = ['SCREWS', 'FANS', 'CABLE TIES', 'STANDOFFS', 'THERMAL PADS', 'BRACKETS'];
+  const bins = [0x2f6bb0, 0xd9822b, 0x2e8b57, 0xb3261e].map((c, i) => texMat(canvasTexture(128, 128, (g) => {
+    g.fillStyle = `#${c.toString(16).padStart(6, '0')}`; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(0, 0, 128, 14);
+    g.fillStyle = '#f5f5f5'; g.fillRect(14, 50, 100, 40);
+    g.fillStyle = '#222'; g.font = 'bold 14px system-ui'; g.textAlign = 'center'; g.fillText(binLabels[i]!, 64, 74);
+  }), 0.6));
   SHELF.zs.forEach((z, s) => {
     kit.solid(SHELF.x - 0.25, SHELF.x + 0.25, z - 0.58, z + 0.58, 2.0);
     kit.box(0.03, 2.0, 1.12, maxX - 0.015, 1.0, z, steel, { cast: false });
@@ -154,8 +151,8 @@ export function buildWorkshop(kit: ShopKit): void {
     kit.box(0.5, 2.0, 0.03, SHELF.x, 1.0, z + 0.545, steel, { cast: false });
     SHELF.levelY.forEach((ly, l) => kit.box(0.5, 0.04, 1.12, SHELF.x, ly - 0.02, z, mat(0x9aa0a8, 0.4, 0.5), { surface: `shelf-${s}-${l}`, cast: false }));
     kit.box(0.5, 0.04, 1.12, SHELF.x, 1.98, z, steel, { cast: false });
-    for (const [l, off] of [[1, 0.38], [3, -0.38]] as const) {
-      kit.box(0.2, 0.2, 0.28, SHELF.x + 0.12, SHELF.levelY[l]! + 0.1, z + off, mat(shelfColors[(s + l) % 4]!, 0.9), { block: true, cast: false });
-    }
+    SHELF.levelY.forEach((ly, l) => {
+      for (let k = 0; k < 3; k++) kit.box(0.2, 0.2, 0.3, SHELF.x + 0.12, ly + 0.1, z - 0.36 + k * 0.36, bins[(s + l + k) % bins.length]!, { block: true, cast: false });
+    });
   });
 }

@@ -25,6 +25,8 @@ const STICKS: { kind: StickKind; label: string }[] = [
   { kind: 'memtest', label: 'Memory test' },
 ];
 const CABLE_KINDS: CableKind[] = ['power', 'hdmi', 'lan'];
+const BIN_BAND: Record<CableKind, number> = { power: 0xd9822b, hdmi: 0x4b5560, lan: 0x2f6fb5 };
+const COIL_GEO = new THREE.TorusGeometry(0.06, 0.009, 8, 24);
 const BENCH_Y = 0.93;
 
 export interface RigWorldDeps {
@@ -402,13 +404,54 @@ export class RigWorld {
     const g = new THREE.Group();
     g.position.set(1.4, 1.62, -3.4);
     this.root.add(g);
-    this.block(g, 1.05, 0.03, 0.2, 0, -0.1, 0, 0x5b4636, 0.8, 0);
+    this.block(g, 1.12, 0.03, 0.22, 0, -0.1, 0, 0x5b4636, 0.8, 0);
     const title = label('CABLES', 0.3, 0.06, '#ffb347');
     title.position.set(0, 0.16, 0.098);
     g.add(title);
-    CABLE_KINDS.forEach((k, i) => {
-      const id = `cable-${k}`;
-      this.dispenser(g, `disp:${id}`, `${CABLE_LABEL[k]} box`, id, -0.42 + i * 0.21, 0.0, 0.0, 0.18, 0.18, 0.16, CABLE_COLOR[k] + 0x101010, CABLE_LABEL[k].replace(' cable', '').toUpperCase());
+    CABLE_KINDS.forEach((k, i) => this.cableBin(g, k, -0.35 + i * 0.35));
+  }
+
+  /** An open plastic bin heaped with coiled cables of one kind; E takes one from the top. */
+  private cableBin(parent: THREE.Object3D, kind: CableKind, x: number): void {
+    const id = `cable-${kind}`;
+    const bin = new THREE.Group();
+    bin.position.set(x, -0.085, 0);
+    parent.add(bin);
+    const w = 0.32;
+    const d = 0.17;
+    const h = 0.11;
+    const plastic = 0xe6e8ea;
+    this.block(bin, w, 0.008, d, 0, 0.004, 0, plastic, 0.5, 0);
+    this.block(bin, w, h * 0.45, 0.006, 0, h * 0.225, d / 2 - 0.003, plastic, 0.5, 0);
+    this.block(bin, w, h, 0.006, 0, h / 2, -d / 2 + 0.003, plastic, 0.5, 0);
+    this.block(bin, 0.006, h, d, -w / 2 + 0.003, h / 2, 0, plastic, 0.5, 0);
+    this.block(bin, 0.006, h, d, w / 2 - 0.003, h / 2, 0, plastic, 0.5, 0);
+    this.block(bin, w * 0.9, 0.04, 0.002, 0, h * 0.225, d / 2 + 0.0005, BIN_BAND[kind], 0.6, 0);
+    const l = label(CABLE_LABEL[kind].replace(' cable', '').toUpperCase(), w * 0.8, 0.03, '#ffffff', '#00000000');
+    l.position.set(0, h * 0.225, d / 2 + 0.0025);
+    bin.add(l);
+    const jacket = this.mat(CABLE_COLOR[kind], 0.55, 0);
+    for (let c = 0; c < 6; c++) {
+      const coil = new THREE.Mesh(COIL_GEO, jacket);
+      coil.position.set(-0.1 + (c % 3) * 0.1 + (c > 2 ? 0.03 : 0), 0.04 + Math.floor(c / 3) * 0.05, (c % 2 === 0 ? 1 : -1) * 0.015);
+      coil.rotation.set(Math.PI / 2 + (c * 0.37) % 0.5 - 0.2, (c * 0.9) % 1, c * 0.6);
+      bin.add(coil);
+    }
+    for (const sx of [-0.09, 0.07]) {
+      const plug = this.block(bin, 0.026, 0.014, 0.03, sx, h + 0.004, 0.02, 0x9aa0a8, 0.3, 0.8);
+      plug.rotation.y = sx * 6;
+    }
+    const hit = this.proxy(bin, w, h + 0.04, d, 0, h / 2, 0);
+    this.d.interaction.register({
+      id: `disp:${id}`,
+      name: `${CABLE_LABEL[kind]} bin`,
+      object: hit,
+      range: 3.2,
+      modes: MODES,
+      actions: [
+        { key: 'E', label: `Take ${ALL_ITEM_KINDS[id]!.name.toLowerCase()}`, modes: MODES, run: () => this.take(id), enabled: () => !this.d.carry.heldState },
+        { key: 'E', label: 'Put it back', modes: MODES, run: () => this.putBack(id), enabled: () => this.held()?.kind === id },
+      ],
     });
   }
 

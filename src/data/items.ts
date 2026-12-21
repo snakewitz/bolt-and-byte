@@ -3,9 +3,6 @@ import { PART_ITEM_KINDS } from './parts';
 
 /** Placeholder carriable items for Phase 1 (real parts arrive in Phase 2). */
 export const ITEM_KINDS: Record<string, ItemKindDef> = {
-  'parts-box-s': { id: 'parts-box-s', name: 'Small parts box', label: 'PARTS', size: [0.2, 0.1, 0.16], weight: 0.4, twoHanded: false, color: 0x6b7f95 },
-  'parts-box-m': { id: 'parts-box-m', name: 'Parts box', label: 'PARTS', size: [0.34, 0.2, 0.26], weight: 1.2, twoHanded: false, color: 0xa0a66b },
-  'tool-case': { id: 'tool-case', name: 'Tool case', label: 'TOOLS', size: [0.4, 0.12, 0.3], weight: 2.5, twoHanded: false, color: 0xc0392b },
   'delivery-box': { id: 'delivery-box', name: 'Delivery box', label: 'DELIVERY', size: [0.45, 0.3, 0.35], weight: 3.5, twoHanded: false, color: 0xb5885b },
   'cable-power': { id: 'cable-power', name: 'Power cable', label: 'POWER', size: [0.14, 0.05, 0.14], weight: 0.3, twoHanded: false, color: 0x2a2a2e },
   'cable-hdmi': { id: 'cable-hdmi', name: 'HDMI cable', label: 'HDMI', size: [0.12, 0.04, 0.12], weight: 0.2, twoHanded: false, color: 0x3b3f4a },

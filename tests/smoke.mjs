@@ -53,16 +53,17 @@ try {
   await api('teleport', -0.3, 0.05, Math.PI, -0.1);
 
   // pick up the tool case from the counter, look at the counter, check ghost + place
-  await api('teleport', -2.2, 0.1, Math.PI, -0.55);
+  await api('teleport', 1.6, 4.2, Math.PI, -0.7);
   await page.waitForTimeout(200);
-  await api('pickUp', 'i-tools');
-  check((await api('held')) === 'i-tools', 'pickUp should hold i-tools');
+  await api('pickUp', 'i-del');
+  check((await api('held')) === 'i-del', 'pickUp should hold the delivery box');
+  await api('teleport', -2.2, 2.0, 0, -0.55);
   await shot('2-carry');
   const placed = await api('place');
   check(placed === true, 'placing on the counter should succeed');
   check((await api('held')) === null, 'nothing held after placing');
-  const tools = (await api('items')).find((i) => i.id === 'i-tools');
-  check(tools && tools.y > 1.0 && tools.y < 1.2, 'tool case rests on the counter');
+  const tools = (await api('items')).find((i) => i.id === 'i-del');
+  check(tools && tools.y > 1.0 && tools.y < 1.3, 'delivery box rests on the counter');
 
   // full assembly through the test hooks: case + PSU + board + CPU + cooler + RAM + GPU + M.2
   await api('teleport', 1.0, -1.5, 0, -0.2);

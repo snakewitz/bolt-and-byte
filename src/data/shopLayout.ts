@@ -12,15 +12,7 @@ function at(id: string, kind: string, x: number, surfaceY: number, z: number, ro
 }
 
 export function initialItems(): ItemState[] {
-  const [s0, s1] = SHELF.zs;
-  const [l0, l1, l2] = SHELF.levelY;
   return [
-    at('i-s1', 'parts-box-s', SHELF.x, l1, s0 - 0.25),
-    at('i-s2', 'parts-box-s', SHELF.x, l1, s0 + 0.1),
-    at('i-s3', 'parts-box-s', SHELF.x, l2, s0),
-    at('i-m1', 'parts-box-m', SHELF.x, l0, s1),
-    at('i-m2', 'parts-box-m', SHELF.x, l2, s1 + 0.1),
-    at('i-tools', 'tool-case', -2.2, SURFACE_Y.counter, 1.0),
     at('i-del', 'delivery-box', 1.6, 0, 5.0),
   ];
 }

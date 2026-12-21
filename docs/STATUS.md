@@ -6,7 +6,8 @@
 - Layout: entrance (z=+6) -> sales floor (decoration: slatwalls with monitors/boxed parts, glass display counters, round table, herringbone floor) -> counter across the room (z=1.0) -> workshop behind it. New games spawn behind the counter looking at the door (`SPAWN` in `src/game/shopRoom.ts`; save v9 migrates old saves, moves default stock/deliveries).
 - Code: `shopKit.ts` (box merging per material, keeps draw calls low), `shop.ts` (shell, counter, door, lights), `shopSales.ts` (sales floor), `shopWork.ts` (bench shelf, microscope, soldering station, pegboard, drawer organizer, tool chest, shelves, desk).
 - Customers: DOOR (0,5.6), COUNTER_SPOT (-1.5,2.1). Deliveries land on the mat at (1.6,5.0).
-- TODO next slices: real cable boxes (full of that cable), replace labelled boxes (Toolbox/parts boxes) by purposeful item models.
+- v0.16.1: cable cabinet now holds three open bins heaped with coiled cables (power/HDMI/LAN); removed purposeless items (tool-case, parts boxes; old saves are cleaned); shelves hold static labelled storage bins; glitching whiteboard removed. Delivery box (real package) is the only box item left.
+- TODO: real models for RAM/GPU/cooler/PSU parts, USB drawer polish.
 
 ## Done (P0 + P1)
 - P0: Vite + TS strict + Three.js + Vitest, GitHub Pages auto-deploy (Pages source must be "GitHub Actions"), seeded Rng, EventBus, settings store, F3 debug overlay.

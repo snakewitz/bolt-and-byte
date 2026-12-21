@@ -150,6 +150,10 @@ export function deserialize(json: string): SaveGame {
     const boxes = (Array.isArray(merged.items) ? merged.items : []).filter((i) => i.id.startsWith('box:')).map((i, n) => ({ ...i, x: 1.0 + (n % 3) * 0.55, y: 0, z: 5.25 - Math.floor(n / 3) * 0.4 }));
     merged.items = [...fresh, ...kept, ...boxes];
   }
+  // Items that no longer exist in the game (they had no purpose).
+  const gone = new Set(['tool-case', 'parts-box-s', 'parts-box-m']);
+  merged.items = (Array.isArray(merged.items) ? merged.items : []).filter((i) => !gone.has(i.kind));
+  if (merged.heldId && !merged.items.some((i) => i.id === merged.heldId)) merged.heldId = null;
   if (!Array.isArray(merged.activeFaults)) merged.activeFaults = [];
   merged.screwBin = { ...SCREW_BIN_DEFAULT, ...(o['screwBin'] as Partial<SaveGame['screwBin']> | undefined) };
   merged.build = { ...newMachine(), ...(o['build'] as Partial<MachineState> | undefined) };
