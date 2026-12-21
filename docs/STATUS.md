@@ -7,7 +7,8 @@
 - Code: `shopKit.ts` (box merging per material, keeps draw calls low), `shop.ts` (shell, counter, door, lights), `shopSales.ts` (sales floor), `shopWork.ts` (bench shelf, microscope, soldering station, pegboard, drawer organizer, tool chest, shelves, desk).
 - Customers: DOOR (0,5.6), COUNTER_SPOT (-1.5,2.1). Deliveries land on the mat at (1.6,5.0).
 - v0.16.1: cable cabinet now holds three open bins heaped with coiled cables (power/HDMI/LAN); removed purposeless items (tool-case, parts boxes; old saves are cleaned); shelves hold static labelled storage bins; glitching whiteboard removed. Delivery box (real package) is the only box item left.
-- TODO: real models for RAM/GPU/cooler/PSU parts, USB drawer polish.
+- v0.16.2: more detailed part models (GPU fan blades/heatpipes/vents/power pins, RAM spreader + gold fingers, PSU labelled modular panel + fan, tower cooler heatpipes + fan, board rear ports/VRM fins/M.2 covers); hover prompt is now small and sits next to the crosshair.
+- TODO: USB drawer polish, CPU/board close-ups.
 
 ## Done (P0 + P1)
 - P0: Vite + TS strict + Three.js + Vitest, GitHub Pages auto-deploy (Pages source must be "GitHub Actions"), seeded Rng, EventBus, settings store, F3 debug overlay.

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BOARD_LAYOUTS } from '../../data/boardLayouts';
 import type { CpuDef, GpuDef, MotherboardDef, RamDef } from '../../sim/parts/types';
-import { box, cyl, label, mat } from './kit';
+import { box, canvasMat, cyl, fanRotor, label, mat } from './kit';
 
 const GOLD = (): THREE.MeshStandardMaterial => mat(0xd4af37, 0.35, 0.9);
 const METAL = (): THREE.MeshStandardMaterial => mat(0xaeb4bd, 0.35, 0.8);
@@ -22,6 +22,12 @@ export function buildBoard(d: MotherboardDef): THREE.Group {
   // rear I/O block + CPU socket + VRM / chipset heatsinks
   put(0.02, 0.034, 0.13, METAL(), 8, L.cpu.v + 14);
   put(0.012, 0.0045, 0.012, METAL(), 0, 0);
+  const ports = [0x2f6bb0, 0x2f6bb0, 0x1a1a1a, 0x1a1a1a, 0xc0392b, 0x7ee081, 0xff8fb1, 0x4fc3f7];
+  ports.forEach((c, i) => {
+    const row = i % 2;
+    box(g, 0.004, 0.011, 0.013, mat(c, 0.5), X(8) - 0.011, top + 0.009 + row * 0.015, Z(L.cpu.v + 14) - 0.055 + Math.floor(i / 2) * 0.03);
+  });
+  for (let k = 0; k < 6; k++) put(0.012, 0.03, 0.0012, sink, L.cpu.u - 48, L.cpu.v - 30 + k * 11); // VRM fins
   put(0.05, 0.004, 0.05, dark, L.cpu.u, L.cpu.v);
   put(0.036, 0.0015, 0.036, GOLD(), L.cpu.u, L.cpu.v);
   put(0.014, 0.026, 0.072, sink, L.cpu.u - 48, L.cpu.v);
@@ -30,12 +36,15 @@ export function buildBoard(d: MotherboardDef): THREE.Group {
   // DIMM slots (run along v), PCIe x16 + short slot, M.2 pads
   L.dimms.slice(0, d.dimmSlots).forEach((p) => {
     put(0.0075, 0.0085, L.dimmLen / 1000, dark, p.u, p.v);
+    put(0.0078, 0.0087, 0.002, mat(0xd9822b, 0.5), p.u, p.v - L.dimmLen / 2000 + 0.001);
     put(0.003, 0.0095, 0.006, mat(0x808890), p.u, p.v + L.dimmLen / 2000); // latch
   });
   put(L.pcieLen / 1000, 0.011, 0.0075, mat(0x20242a, 0.5), L.pcie.u + 44, L.pcie.v);
   put(0.05, 0.011, 0.0075, dark, L.pcie.u + 25, L.pcie.v - 28);
+  put(L.pcieLen / 1000 + 0.004, 0.0008, 0.0105, METAL(), L.pcie.u + 44, L.pcie.v); // metal reinforcement
   L.m2.slice(0, d.m2Slots).forEach((p) => {
     put(0.07, 0.0015, 0.022, mat(0x7a8088, 0.4, 0.7), p.u, p.v);
+    put(0.074, 0.004, 0.024, sink, p.u, p.v); // M.2 heatsink cover
     cyl(g, 0.0025, 0.004, GOLD(), X(p.u + L.m2Len / 2 + 3), top + 0.002, Z(p.v));
   });
   // power connectors + SATA ports + battery
@@ -75,12 +84,28 @@ export function buildCpu(d: CpuDef): THREE.Group {
 export function buildRam(d: RamDef): THREE.Group {
   const g = new THREE.Group();
   const [w, , dd] = d.size;
-  box(g, w, 0.0016, dd, mat(0x16543a, 0.5), 0, 0, 0);
-  box(g, w - 0.002, 0.0065, dd - 0.0105, mat(d.color, 0.35, 0.6), 0, 0, 0.004);
-  box(g, w, 0.0016, 0.0042, GOLD(), 0, 0, -dd / 2 + 0.0021);
-  box(g, 0.003, 0.0016, 0.0042, mat(0x16543a), -w / 2 + 0.054, 0, -dd / 2 + 0.0021); // key notch gap
-  label(g, [d.brand, `${d.gb}GB ${d.type}`], '#17191d', '#e8e8ee', w * 0.5, dd * 0.4, 0, 0.0034, 0.004);
-  if (d.rgb) box(g, w - 0.01, 0.007, 0.004, mat(0xff4fd8, 0.3, 0, 0xff4fd8), 0, 0, dd / 2 - 0.002);
+  const pcb = mat(0x16543a, 0.5);
+  box(g, w, 0.0016, dd, pcb, 0, 0, 0);
+  // gold fingers: striped texture, with the key notch gap
+  const fingers = canvasMat(256, 8, (c) => {
+    c.fillStyle = '#d4af37'; c.fillRect(0, 0, 256, 8);
+    c.fillStyle = '#7a5f12';
+    for (let x = 0; x < 256; x += 4) c.fillRect(x, 0, 1, 8);
+    c.fillStyle = '#16543a'; c.fillRect(112, 0, 6, 8);
+  }, 0.35, 0.8);
+  box(g, w, 0.0017, 0.0045, fingers, 0, 0, -dd / 2 + 0.00225);
+  // aluminium heat spreader on both sides + ridged top
+  const sp = mat(d.color, 0.35, 0.6);
+  box(g, w - 0.002, 0.0065, dd - 0.0115, sp, 0, 0, 0.0035);
+  const ridge = mat(0x15171b, 0.4, 0.5);
+  for (let k = 0; k < 3; k++) box(g, w - 0.012, 0.0072, 0.0016, ridge, 0, 0, dd / 2 - 0.0085 - k * 0.0045);
+  box(g, 0.0035, 0.0066, dd - 0.016, ridge, -w / 2 + 0.002, 0, 0.0025); // end caps
+  box(g, 0.0035, 0.0066, dd - 0.016, ridge, w / 2 - 0.002, 0, 0.0025);
+  label(g, [d.brand, `${d.gb}GB ${d.type}`], '#17191d', '#e8e8ee', w * 0.5, dd * 0.3, 0, 0.0034, 0.0005);
+  if (d.rgb) {
+    const strip = mat(0xff4fd8, 0.3, 0, 0xff4fd8);
+    box(g, w - 0.012, 0.0072, 0.0045, strip, 0, 0, dd / 2 - 0.0035);
+  } else box(g, w - 0.012, 0.0072, 0.003, mat(0xc9ced6, 0.3, 0.8), 0, 0, dd / 2 - 0.0025);
   return g;
 }
 
@@ -99,9 +124,20 @@ export function buildGpu(d: GpuDef): THREE.Group {
   const hub = mat(0x3a3d44, 0.4, 0.4);
   for (let i = 0; i < d.fans; i++) {
     const fx = -len / 2 + 0.03 + ((len - 0.06) * (i + 0.5)) / d.fans;
-    cyl(g, Math.min(0.044, ((len - 0.06) / d.fans) * 0.46), 0.003, fanM, fx, -th / 2 + 0.0005, 0.006);
-    cyl(g, 0.009, 0.004, hub, fx, -th / 2 - 0.0008, 0.006);
+    const fr = Math.min(0.044, ((len - 0.06) / d.fans) * 0.46);
+    cyl(g, fr, 0.003, fanM, fx, -th / 2 + 0.0005, 0.006);
+    fanRotor(g, fr * 0.92, fx, -th / 2 - 0.0008, 0.006, 'y', 0x23262c, 9);
+    cyl(g, 0.009, 0.004, hub, fx, -th / 2 - 0.0028, 0.006);
   }
-  d.power.forEach((_, i) => box(g, 0.016, th * 0.5, 0.02, mat(0x14161a, 0.6), len / 2 - 0.03 - i * 0.018, 0, hh / 2 + 0.006));
+  // heatpipes peeking out of the top edge + vent slots + backplate cut-out
+  const copper = mat(0xb87333, 0.35, 0.85);
+  for (let k = 0; k < 4; k++) cyl(g, 0.0032, len * 0.7, copper, len * 0.04, th * 0.15 - k * 0.0, hh / 2 - 0.0005 - k * 0.0, 'x', 8).position.set(len * 0.04, -th * 0.28 + k * th * 0.19, hh / 2 + 0.0008);
+  for (let k = 0; k < 8; k++) box(g, 0.0035, th * 0.6, 0.0016, mat(0x07080a), len * 0.22 + k * 0.007, 0, hh / 2 - 0.0003);
+  box(g, len * 0.2, 0.0008, hh * 0.35, mat(0x07080a), len * 0.28, th / 2 + 0.0004, 0.01);
+  label(g, [d.model.replace(/^.*?(RTX|RX|GTX|Arc)/, '$1')], '#0d0f12', d.accent ? '#ffffff' : '#e8e8ee', len * 0.18, hh * 0.22, -len * 0.18, th / 2 + 0.0014, 0.012, 'up');
+  d.power.forEach((_, i) => {
+    box(g, 0.016, th * 0.5, 0.02, mat(0x14161a, 0.6), len / 2 - 0.03 - i * 0.018, 0, hh / 2 + 0.006);
+    for (let p = 0; p < 4; p++) box(g, 0.0022, th * 0.2, 0.0016, mat(0xd4af37, 0.3, 0.9), len / 2 - 0.036 - i * 0.018 + p * 0.004, 0, hh / 2 + 0.0165);
+  });
   return g;
 }

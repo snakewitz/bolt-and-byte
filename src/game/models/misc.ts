@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CoolerDef, FanDef, PasteDef, PsuDef, StorageDef } from '../../sim/parts/types';
-import { box, cyl, label, mat } from './kit';
+import { box, canvasMat, cyl, fanRotor, label, mat } from './kit';
 
 const METAL = (): THREE.MeshStandardMaterial => mat(0xaeb4bd, 0.35, 0.8);
 
@@ -9,13 +9,34 @@ export function buildPsu(d: PsuDef): THREE.Group {
   const g = new THREE.Group();
   const [w, h, dd] = d.size;
   box(g, w, h, dd, mat(0x16181c, 0.55, 0.35));
-  cyl(g, Math.min(w, dd) * 0.36, 0.002, mat(0x0b0c0e), 0, h / 2 + 0.0004, -dd * 0.1);
-  for (let i = 1; i <= 3; i++) cyl(g, Math.min(w, dd) * 0.12 * i, 0.0012, mat(0x2a2d33, 0.5, 0.6), 0, h / 2 + 0.0012, -dd * 0.1, 'y', 24);
-  label(g, [d.brand, `${d.model} ${d.watts}W`], '#e2e4e8', '#16181c', w * 0.9, dd * 0.28, 0, h / 2 + 0.0006, dd * 0.33);
-  box(g, w * 0.7, h * 0.55, 0.003, mat(0x07080a), 0, 0, dd / 2 + 0.0008); // cable output panel
-  for (let i = 0; i < 5; i++) box(g, w * 0.1, h * 0.2, 0.004, mat(0x2b2f36), -w * 0.26 + i * w * 0.13, 0, dd / 2 + 0.002);
-  box(g, 0.05, 0.02, 0.003, mat(0x050506), -w * 0.18, 0.0, -dd / 2 - 0.0008);
-  box(g, 0.02, 0.012, 0.01, mat(0xd8d8d8, 0.4), w * 0.28, 0.0, -dd / 2 - 0.003); // rocker switch
+  // fan side: grille rings + spokes + fan blades under it
+  const fr = Math.min(w, dd) * 0.4;
+  fanRotor(g, fr * 0.85, 0, h / 2 + 0.001, -dd * 0.1, 'y', 0x1d1f24, 11);
+  for (let i = 2; i <= 4; i += 2) cyl(g, fr * 0.22 * i, 0.0012, mat(0x2a2d33, 0.5, 0.6), 0, h / 2 + 0.003, -dd * 0.1, 'y', 28).scale.y = 1;
+  for (let k = 0; k < 3; k++) { const sp = box(g, fr * 2, 0.0012, 0.0012, mat(0x2a2d33, 0.5, 0.6), 0, h / 2 + 0.0035, -dd * 0.1); sp.rotation.y = (k / 3) * Math.PI; }
+  label(g, [d.brand, `${d.model} ${d.watts}W`], '#e2e4e8', '#16181c', w * 0.9, dd * 0.24, 0, h / 2 + 0.0006, dd * 0.36);
+  // modular output panel: labelled sockets drawn on a texture
+  const panel = canvasMat(256, 128, (c) => {
+    c.fillStyle = '#08090b'; c.fillRect(0, 0, 256, 128);
+    const rows: [string, number, string][] = [['24P', 2, '#e8e8ee'], ['CPU', 2, '#ffd23f'], ['PCIe', 3, '#4a90e2'], ['SATA', 2, '#ff8a1f']];
+    rows.forEach(([name, n, col], r) => {
+      const y = 8 + (r % 2) * 58;
+      const x0 = 8 + Math.floor(r / 2) * 124;
+      c.fillStyle = col; c.font = 'bold 12px system-ui'; c.fillText(name, x0, y + 10);
+      for (let i = 0; i < n; i++) { c.fillStyle = '#23262c'; c.fillRect(x0 + i * 38, y + 16, 34, 30); c.fillStyle = '#050506'; for (let p = 0; p < 4; p++) c.fillRect(x0 + i * 38 + 4 + p * 7, y + 22, 5, 18); }
+    });
+  }, 0.6, 0.2);
+  const front = box(g, w * 0.9, h * 0.8, 0.003, panel, 0, 0, dd / 2 + 0.0008);
+  front.rotation.y = 0;
+  // rear: vent mesh, AC inlet, switch
+  const vent = canvasMat(128, 64, (c) => {
+    c.fillStyle = '#0b0c0e'; c.fillRect(0, 0, 128, 64);
+    c.fillStyle = '#3a3d44';
+    for (let y = 4; y < 64; y += 8) for (let x = 4 + ((y / 8) % 2) * 4; x < 128; x += 8) c.fillRect(x, y, 4, 4);
+  }, 0.6, 0.4);
+  box(g, w * 0.5, h * 0.7, 0.003, vent, w * 0.2, 0, -dd / 2 - 0.0008);
+  box(g, 0.05, 0.02, 0.006, mat(0x050506), -w * 0.2, 0.0, -dd / 2 - 0.002);
+  box(g, 0.02, 0.012, 0.01, mat(0xd8d8d8, 0.4), -w * 0.2, 0.018, -dd / 2 - 0.004); // rocker switch
   return g;
 }
 
@@ -60,8 +81,13 @@ export function buildCooler(d: CoolerDef): THREE.Group {
     return g;
   }
   for (let i = 0; i < n; i++) box(g, w, finH, 0.0012, fin, 0, -h / 2 + 0.006 + finH / 2, -0.032 + (i * 0.064) / (n - 1));
-  for (const x of [-0.02, 0, 0.02]) cyl(g, 0.003, finH, METAL(), x, -h / 2 + 0.006 + finH / 2, 0, 'y', 8);
-  box(g, 0.1, 0.1, 0.025, dark, 0, -h / 2 + 0.006 + finH * 0.55, dd / 2 - 0.004);
+  const copper = mat(0xb87333, 0.3, 0.9);
+  for (const x of [-0.024, -0.008, 0.008, 0.024]) cyl(g, 0.0032, finH + 0.004, copper, x, -h / 2 + 0.006 + finH / 2, 0, 'y', 8);
+  box(g, w, 0.004, dd, mat(0x2a2d33, 0.4, 0.6), 0, h / 2 - 0.002, 0); // top cap
+  const fy = -h / 2 + 0.006 + finH * 0.55;
+  box(g, 0.118, 0.118, 0.006, dark, 0, fy, dd / 2 + 0.002);
+  fanRotor(g, 0.05, 0, fy, dd / 2 + 0.008, 'z', 0x23262c, 9);
+  cyl(g, 0.006, 0.01, METAL(), 0.052, fy + 0.052, dd / 2 - 0.002, 'z', 8); // fan clip
   label(g, [d.brand], '#16181c', '#e8e8ee', 0.05, 0.02, 0, h / 2 + 0.0004, 0);
   return g;
 }

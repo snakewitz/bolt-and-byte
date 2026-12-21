@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** Small helpers for building procedural part models. Native pose: lying flat, centered on its size box. */
 export type Mat = THREE.MeshStandardMaterial;
@@ -79,4 +80,48 @@ export function disposeClone(o: THREE.Object3D): void {
     if (!mesh.isMesh) return;
     for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.dispose();
   });
+}
+
+/** A material with a procedurally drawn texture (labels, vents, connector panels). */
+export function canvasMat(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, rough = 0.6, metal = 0.1): Mat {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: rough, metalness: metal });
+}
+
+/** A fan with frame ring, hub and swept blades. Axis along `axis`; returns the rotor group (blades + hub) so callers can spin it. */
+export function fanRotor(parent: THREE.Object3D, r: number, x: number, y: number, z: number, axis: 'y' | 'z', bladeColor = 0x1b1d22, blades = 9): THREE.Group {
+  const holder = new THREE.Group();
+  holder.position.set(x, y, z);
+  if (axis === 'z') holder.rotation.x = Math.PI / 2;
+  parent.add(holder);
+  const m = mat(bladeColor, 0.5);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.05, 6, 28).rotateX(Math.PI / 2), mat(0x0e0f12, 0.5));
+  holder.add(ring);
+  const rotor = new THREE.Group();
+  rotor.name = 'rotor';
+  holder.add(rotor);
+  // hub + blades merged into one mesh (keeps draw calls low)
+  const geos: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(r * 0.2, r * 0.2, r * 0.12, 14)];
+  for (let j = 0; j < blades; j++) {
+    const a = (j / blades) * Math.PI * 2;
+    const bg = new THREE.BoxGeometry(r * 0.28, r * 0.03, r * 0.78);
+    bg.rotateZ(0.35);
+    bg.rotateY(Math.PI / 2 - a + 0.45);
+    bg.translate(Math.cos(a) * r * 0.58, 0, Math.sin(a) * r * 0.58);
+    geos.push(bg);
+  }
+  const merged = mergeGeometries(geos, false);
+  for (const gg of geos) gg.dispose();
+  if (merged) {
+    const mesh = new THREE.Mesh(merged, m);
+    mesh.castShadow = true;
+    rotor.add(mesh);
+  }
+  return rotor;
 }
