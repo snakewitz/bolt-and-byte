@@ -200,9 +200,16 @@ export class AudioManager {
   }
 
   /** Screwdriver ratchet tick while turning a screw. */
-  screwTick(): void {
-    this.burst({ dur: 0.03, filter: 'bandpass', freq: 3200, q: 4, gain: 0.22 });
-    this.tone(2400, 0.02, 0.06, 'square');
+  screwTick(p = 0): void {
+    this.burst({ dur: 0.03, filter: 'bandpass', freq: 3000 + p * 1200, q: 4, gain: 0.22 });
+    this.tone(2200 + p * 900, 0.02, 0.06, 'square');
+  }
+
+  /** Last turn: the screw comes free (or bites home) with a little metallic ping. */
+  screwDone(out: boolean): void {
+    this.burst({ dur: 0.05, filter: 'highpass', freq: 2800, gain: 0.35 });
+    this.tone(out ? 1500 : 900, 0.12, 0.18, 'triangle', 0, out ? 2200 : 700);
+    this.tone(out ? 3100 : 1800, 0.08, 0.1, 'sine', 0.03);
   }
 
   /** Bit slips out of a screw head (wrong tool). */

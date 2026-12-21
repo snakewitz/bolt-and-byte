@@ -24,6 +24,19 @@ const thumbGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.007, 16);
 const standoffGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.0076, 6);
 const holeGeo = new THREE.TorusGeometry(0.0042, 0.0009, 6, 14);
 const proxyGeo = new THREE.SphereGeometry(0.011, 6, 4);
+const screwTex = ((): THREE.CanvasTexture => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#c2c8d0'; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#23262c'; g.fillRect(28, 6, 8, 52); g.fillRect(6, 28, 52, 8);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+const screwMat = new THREE.MeshStandardMaterial({ map: screwTex, roughness: 0.3, metalness: 0.8 });
+interface Visual { mesh: THREE.Mesh; q: THREE.Quaternion; ax: THREE.Vector3; base: THREE.Vector3; tight: boolean; type: string }
+const spinQ = new THREE.Quaternion();
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
 const silver = mat(0xc2c8d0, 0.3, 0.9);
@@ -45,6 +58,10 @@ export class BuildView {
   private thumbProxies: THREE.Object3D[] = [];
   private raycaster = new THREE.Raycaster();
   private fastenerPos = new Map<string, FastenerDef>();
+  private visuals = new Map<string, Visual>();
+  private tempScrew = new THREE.Mesh(headGeo, screwMat);
+  private progressId: string | null = null;
+  private tmpV = new THREE.Vector3();
   readonly cables = new CableView();
   private rotors: THREE.Object3D[] = [];
   private leds = new Map<string, THREE.Mesh>();
@@ -114,7 +131,7 @@ export class BuildView {
       let visual: THREE.Mesh;
       if (tight) {
         const geo = f.type === 'standoff' ? standoffGeo : f.type === 'thumb' ? thumbGeo : headGeo;
-        visual = new THREE.Mesh(geo, f.type === 'standoff' ? brass : silver);
+        visual = new THREE.Mesh(geo, f.type === 'standoff' ? brass : f.type === 'thumb' ? silver : screwMat);
         const lift = f.type === 'standoff' ? -0.0046 : f.type === 'thumb' ? 0.0035 : 0.0013;
         visual.position.copy(pos).addScaledVector(ax, lift);
         visual.castShadow = true;
@@ -124,6 +141,7 @@ export class BuildView {
       }
       visual.quaternion.copy(q);
       this.content.add(visual);
+      this.visuals.set(f.id, { mesh: visual, q, ax, base: visual.position.clone(), tight, type: f.type });
       const proxy = new THREE.Mesh(proxyGeo, proxyMat);
       proxy.position.copy(pos).addScaledVector(ax, 0.004);
       proxy.userData['fastenerId'] = f.id;
@@ -143,6 +161,8 @@ export class BuildView {
     this.fastenerProxies = [];
     this.thumbProxies = [];
     this.fastenerPos.clear();
+    this.visuals.clear();
+    this.progressId = null;
     this.rotors = [];
     this.leds.clear();
   }
@@ -152,7 +172,11 @@ export class BuildView {
     this.raycaster.ray.copy(ray);
     this.raycaster.far = 14;
     this.group.updateWorldMatrix(true, true);
-    const fast = this.raycaster.intersectObjects(panelClosed ? this.thumbProxies : [...this.fastenerProxies, ...this.cables.proxies], false)[0];
+    // Fasteners are tiny: snap to the one closest to the aim line (generous, angle-based) instead of needing a pixel-perfect hit
+    const snap = this.nearestFastener(ray, panelClosed ? this.thumbProxies : this.fastenerProxies);
+    const cab = panelClosed ? undefined : this.raycaster.intersectObjects(this.cables.proxies, false)[0];
+    let fast: { object: THREE.Object3D; distance: number } | undefined = snap ? { object: snap.obj, distance: snap.dist } : undefined;
+    if (cab && (!fast || cab.distance < fast.distance - 0.02)) fast = cab;
     const others = [...this.machine.shellMeshes, ...(panelClosed ? [] : [...this.partMeshes, ...this.slotProxies])];
     const o = this.raycaster.intersectObjects(others, false)[0];
     if (fast && (!o || fast.distance <= o.distance + 0.07)) {
@@ -163,6 +187,55 @@ export class BuildView {
     const slotId = o.object.userData['slotId'] as string | undefined;
     if (slotId) return { kind: this.partRoots.has(slotId) ? 'part' : 'slot', id: slotId, dist: o.distance };
     return { kind: 'shell', id: 'shell', dist: o.distance };
+  }
+
+  private nearestFastener(ray: THREE.Ray, list: THREE.Object3D[]): { obj: THREE.Object3D; dist: number } | null {
+    let best: { obj: THREE.Object3D; dist: number } | null = null;
+    let bd = Infinity;
+    for (const p of list) {
+      p.getWorldPosition(this.tmpV);
+      const t = this.tmpV.clone().sub(ray.origin).dot(ray.direction);
+      if (t <= 0) continue;
+      const d = ray.distanceToPoint(this.tmpV);
+      if (d < Math.max(0.014, t * 0.024) && d < bd) {
+        bd = d;
+        best = { obj: p, dist: t };
+      }
+    }
+    return best;
+  }
+
+  /** Visual unscrewing / screwing: the screw spins and lifts out (or sinks in) while the button is held. `p` runs 0..1. */
+  setProgress(id: string | null, p: number): void {
+    if (this.progressId && this.progressId !== id) this.restoreVisual(this.progressId);
+    this.progressId = id;
+    if (!id) {
+      this.tempScrew.visible = false;
+      return;
+    }
+    const v = this.visuals.get(id);
+    const f = this.fastenerPos.get(id);
+    if (!v || !f) return;
+    const angle = p * Math.PI * 7;
+    spinQ.setFromAxisAngle(AXIS_Y, v.tight ? angle : -angle);
+    if (v.tight) {
+      v.mesh.quaternion.copy(v.q).multiply(spinQ);
+      v.mesh.position.copy(v.base).addScaledVector(v.ax, Math.max(0, p - 0.35) * 0.02);
+      return;
+    }
+    if (!this.tempScrew.parent) this.content.add(this.tempScrew);
+    this.tempScrew.geometry = v.type === 'standoff' ? standoffGeo : v.type === 'thumb' ? thumbGeo : headGeo;
+    this.tempScrew.material = v.type === 'standoff' ? brass : v.type === 'thumb' ? silver : screwMat;
+    this.tempScrew.visible = true;
+    this.tempScrew.quaternion.copy(v.q).multiply(spinQ);
+    this.tempScrew.position.set(...f.pos).addScaledVector(v.ax, 0.0013 + (1 - Math.min(1, p * 1.2)) * 0.018);
+  }
+
+  private restoreVisual(id: string): void {
+    const v = this.visuals.get(id);
+    if (!v) return;
+    v.mesh.quaternion.copy(v.q);
+    v.mesh.position.copy(v.base);
   }
 
   setHoverFastener(id: string | null): void {

@@ -10,6 +10,7 @@
 - v0.16.2: more detailed part models (GPU fan blades/heatpipes/vents/power pins, RAM spreader + gold fingers, PSU labelled modular panel + fan, tower cooler heatpipes + fan, board rear ports/VRM fins/M.2 covers); hover prompt is now small and sits next to the crosshair.
 - v0.16.3: Esc from the pause menu no longer reopens the menu when the browser drops/refuses the mouse lock (2.5 s grace, click to re-capture).
 - v0.16.4: goal panel no longer pops open on its own (hover or H only).
+- v0.16.5: screws are easier to hit (angle-based snapping to the nearest screw), hold keeps progress through small mouse slips (0.25 s), screw heads show a cross, the screw spins and lifts out / sinks in while holding, rising ratchet pitch + ping when it comes free.
 - TODO: USB drawer polish, CPU/board close-ups.
 
 ## Done (P0 + P1)

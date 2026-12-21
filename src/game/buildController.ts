@@ -55,6 +55,7 @@ export class BuildController {
   private hold: { id: string; t: number; tick: number } | null = null;
   private warned: string | null = null;
   private cool = false;
+  private lostFor = 0;
   /** Source port id of the cable stub the player is holding. */
   heldCable: string | null = null;
 
@@ -423,10 +424,22 @@ export class BuildController {
       this.hold = null;
       this.warned = null;
       this.cool = false;
+      this.lostFor = 0;
     }
+    // A small slip of the mouse must not throw away the progress: keep the hold for a moment
+    if (this.hold && down && !this.cool && !this.busy && (!f || f.id !== this.hold.id)) {
+      this.lostFor += dt;
+      if (this.lostFor < 0.25) {
+        ring.hidden = false;
+        ring.style.left = `${cursorPx.x}px`;
+        ring.style.top = `${cursorPx.y}px`;
+        return;
+      }
+    } else this.lostFor = 0;
     if (!f || !down || this.cool || this.busy) {
       if (!f || !down) this.hold = null;
       ring.hidden = !this.hold;
+      if (!this.hold) this.d.view.setProgress(null, 0);
       return;
     }
     const m = this.d.state.build;
@@ -439,20 +452,25 @@ export class BuildController {
         this.d.toast(msg);
       }
       this.hold = null;
+      this.d.view.setProgress(null, 0);
       ring.hidden = true;
     };
     if (f.tool !== tool) return refuse(`That needs the ${toolName(f.tool)} (keys 1-4)`, true);
     const can = canSetFastener(m, this.d.state.parts, f.id, !tight);
     if (!can.ok) return refuse(can.reason ?? "That doesn't work right now");
     if (!tight && this.d.state.screwBin[f.type] <= 0) return refuse('You are out of those screws. More arrive with the marketplace.');
-    if (this.hold?.id !== f.id) this.hold = { id: f.id, t: 0, tick: 0 };
+    if (this.hold?.id !== f.id) {
+      this.hold = { id: f.id, t: 0, tick: 0 };
+      this.d.audio.screwTick(0);
+    }
     const dur = (f.type === 'thumb' ? 0.35 : f.type === 'standoff' ? 0.6 : 0.8) * this.d.fx().holdMul;
     this.hold.t += dt / dur;
     this.hold.tick += dt;
     if (this.hold.tick > 0.11) {
       this.hold.tick = 0;
-      this.d.audio.screwTick();
+      this.d.audio.screwTick(Math.min(1, this.hold.t));
     }
+    this.d.view.setProgress(f.id, Math.min(1, this.hold.t));
     ring.hidden = false;
     ring.style.left = `${cursorPx.x}px`;
     ring.style.top = `${cursorPx.y}px`;
@@ -460,9 +478,10 @@ export class BuildController {
     if (this.hold.t >= 1) {
       setFastener(m, f.id, !tight);
       this.d.state.screwBin[f.type] += tight ? 1 : -1;
-      this.d.audio.clack(0.25);
+      this.d.audio.screwDone(tight);
       this.hold = null;
       this.cool = true;
+      this.d.view.setProgress(null, 0);
       ring.hidden = true;
       this.invalidate();
     }
