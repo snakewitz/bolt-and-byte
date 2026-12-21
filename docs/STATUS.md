@@ -94,7 +94,7 @@
 - FOCUS: browser only for now (the Windows app in app/ is paused). HUD scales with the window (--ui), goal bar sits at the very top.
 - Workbench: hold Q / E to turn the PC (E keeps tie/battery/lift-case jobs when aiming at those).
 - ESC closes the pause menu again (if the browser refuses to recapture the mouse: "click to keep playing"); used hint charges stay visible in Tab > Job > Knowledge base.
-- TEST MODE (flag `testPc`, default ON): a customer PC with a random fault is always on the workbench; customers do not arrive. To switch off: set `testPc: false` in `DEFAULT_FLAGS` (src/flags.ts) when the user says testing is over. Per session: `?flags=-testPc`.
+- Test mode (broken PC always on the bench) is OFF by default now; enable per session with `?flags=testPc`. Normal customers arrive again.
 - DisplayPort removed from the whole game (HDMI only; no monitor input button; old saves drop DP wires/cables). Case fans spin while the PC runs.
 - Interior: 120 mm case fans (rear exhaust, two lit front intakes) appear when the case is large enough.
 - Detailed sockets (HDMI, DP, USB-A/C, RJ45 with LEDs, C14, schuko, audio) via `ports.ts`; case exterior detail in `models/caseDetail.ts` (rear I/O shield, slot covers, GPU bracket, PSU plate, fan grille, thumbscrews, front intake slats, power button with LED ring, front I/O, top vents, tray grommets), merged per material (smoke draw calls ~700, budget 900).

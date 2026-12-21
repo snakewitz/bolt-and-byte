@@ -4,11 +4,11 @@ import type { KeyValueStore } from './sim/core/save';
 export interface Flags {
   /** Proof of concept: a second device type (handheld console) next to PCs. */
   console: boolean;
-  /** Test mode: whenever the workbench is empty, a customer PC with a random fault appears on it (no customers walk in). Disable with `?flags=-testPc`. */
+  /** Test mode: whenever the workbench is empty, a customer PC with a random fault appears on it (no customers walk in). Enable with `?flags=testPc`. */
   testPc: boolean;
 }
 
-export const DEFAULT_FLAGS: Flags = { console: false, testPc: true };
+export const DEFAULT_FLAGS: Flags = { console: false, testPc: false };
 export type FlagId = keyof Flags;
 const KEY = 'bolt-and-byte:flags';
 
