@@ -110,6 +110,7 @@ export class Game {
   rng: Rng;
   mode: Mode = 'fps';
   overlay: Overlay = 'pause';
+  private escResume = false;
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -387,7 +388,16 @@ export class Game {
     document.addEventListener('pointerlockchange', () => {
       if (!this.input.locked && this.mode === 'fps' && this.overlay === 'none' && !this.bench.busy) this.setOverlay('pause');
     });
+    // Browsers refuse to re-capture the mouse right after Esc: a click gives it back
+    window.addEventListener('mousedown', () => {
+      if (this.started && this.overlay === 'none' && this.mode === 'fps' && !this.input.locked && !this.bench.busy) this.input.requestLock();
+    });
     document.addEventListener('pointerlockerror', () => {
+      if (this.escResume) {
+        this.escResume = false;
+        this.hud.toast('Click anywhere to keep playing');
+        return;
+      }
       if (this.overlay === 'none' && this.mode === 'fps') {
         this.setOverlay('pause');
         this.hud.toast('Click Resume to continue');
@@ -551,7 +561,11 @@ export class Game {
     const k = this.input;
     if (k.wasPressed('F3')) this.debug.toggle();
     if (k.wasPressed('Escape')) {
-      if (this.overlay === 'pause' && this.started) this.setOverlay('none');
+      if (this.overlay === 'pause' && this.started) {
+        this.escResume = true;
+        window.setTimeout(() => (this.escResume = false), 1500);
+        this.setOverlay('none');
+      }
       else if (this.overlay === 'dialog') this.jobs.cancelDialog();
       else if (this.overlay === 'tablet' || this.overlay === 'crate' || this.overlay === 'monitor' || this.overlay === 'store') this.setOverlay('none');
       else if (this.overlay === 'none' && this.mode === 'bench') this.setOverlay('pause');

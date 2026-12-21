@@ -333,7 +333,8 @@ export class JobController {
     const job = s.job;
     if (!job || job.state === 'offered' || s.hintCharges <= 0) return 'No hint charges left.';
     s.hintCharges--;
-    return `Hint: ${FAULTS[job.faults[0]!].kb}`;
+    job.hinted = true;
+    return `Hint (saved in Tab > Job > Knowledge base): ${FAULTS[job.faults[0]!].kb}`;
   }
 
   skip(): string {

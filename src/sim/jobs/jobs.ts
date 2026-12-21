@@ -54,6 +54,8 @@ export interface Job {
   fair: number;
   budget: number;
   state: JobState;
+  /** A hint charge was used on this job: keep showing the knowledge base. */
+  hinted?: boolean;
   quote: Quote | null;
   startedAt: number;
   /** Game minute when the customer comes back (set by "notify"). */

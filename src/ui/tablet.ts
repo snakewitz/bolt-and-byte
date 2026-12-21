@@ -153,7 +153,7 @@ export class Tablet {
       if (job.state === 'repairing' || job.state === 'waiting-pickup') this.btn(card, 'Skip time', () => act(api.skip), true);
       const h = api.hints();
       if (h === 'off' && api.hintCharges() > 0) this.btn(card, `Use a hint charge (${api.hintCharges()} left)`, () => act(api.useHint), true);
-      if (h !== 'off') {
+      if (h !== 'off' || job.hinted) {
         this.text(card, 'Knowledge base:', 'muted');
         const kb = h === 'strong' ? job.faults.map((f) => FAULTS[f].kb) : [FAULTS[job.faults[0]!].kb];
         for (const t of kb) this.text(card, `\u2022 ${t}`, 'muted');

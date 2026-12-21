@@ -93,6 +93,7 @@
 - Bench camera (v0.14.1): key C cycles overview / inside (case laid, panel off, top-down) / front / rear; HUD goal and bench keys are compact pills that unfold on hover (goal also with H).
 - FOCUS: browser only for now (the Windows app in app/ is paused). HUD scales with the window (--ui), goal bar sits at the very top.
 - Workbench: hold Q / E to turn the PC (E keeps tie/battery/lift-case jobs when aiming at those).
+- ESC closes the pause menu again (if the browser refuses to recapture the mouse: "click to keep playing"); used hint charges stay visible in Tab > Job > Knowledge base.
 - TEST MODE (flag `testPc`, default ON): a customer PC with a random fault is always on the workbench; customers do not arrive. To switch off: set `testPc: false` in `DEFAULT_FLAGS` (src/flags.ts) when the user says testing is over. Per session: `?flags=-testPc`.
 - DisplayPort removed from the whole game (HDMI only; no monitor input button; old saves drop DP wires/cables). Case fans spin while the PC runs.
 - Interior: 120 mm case fans (rear exhaust, two lit front intakes) appear when the case is large enough.
