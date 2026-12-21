@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { boardPlaneX } from '../../sim/machine/layout';
+import { BOARD_LAYOUTS } from '../../data/boardLayouts';
+import { boardPlaneX, boardToCase } from '../../sim/machine/layout';
 import type { CaseDef } from '../../sim/parts/types';
 import { socketModel } from './ports';
 
@@ -15,6 +16,10 @@ const M = {
   sticker: new THREE.MeshStandardMaterial({ color: 0xd8d8cf, roughness: 0.8, metalness: 0 }),
   led: new THREE.MeshStandardMaterial({ color: 0x0a3a1a, emissive: 0x32ff5a, emissiveIntensity: 0.9 }),
   rubber: new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.95, metalness: 0 }),
+  lining: new THREE.MeshStandardMaterial({ color: 0x23262c, roughness: 0.75, metalness: 0.45 }),
+  cage: new THREE.MeshStandardMaterial({ color: 0x8e949c, roughness: 0.45, metalness: 0.8 }),
+  tray: new THREE.MeshStandardMaterial({ color: 0x2f3338, roughness: 0.6, metalness: 0.5 }),
+  latch: new THREE.MeshStandardMaterial({ color: 0x35c46a, roughness: 0.5, metalness: 0.1 }),
 };
 type MatKey = keyof typeof M;
 
@@ -189,6 +194,39 @@ export function buildCaseDetail(inp: DetailInput): THREE.Group {
     if (fy + 0.06 < h / 2 - WALL_IN) m.fan(plane - 0.022, fy, -dd / 2 + WALL_IN + 0.0125, false);
   }
   if (dd >= 0.43) for (const fy of [h / 2 - 0.09, h / 2 - 0.215]) if (fy - 0.06 > -h / 2 + 0.1) m.fan(0.0, fy, dd / 2 - 0.018 - 0.0125, true);
+  // ---------- interior: painted lining, tray cut-outs, 3.5" drive cage ----------
+  const ix1 = w / 2 - WALL_IN;
+  const iy0 = -h / 2 + WALL_IN;
+  const iy1 = h / 2 - WALL_IN;
+  const iz0 = -dd / 2 + WALL_IN;
+  const iz1 = dd / 2 - 0.018;
+  const lw = w - WALL_IN;
+  const lx = (-w / 2 + ix1) / 2;
+  const lz = (iz0 + iz1) / 2;
+  m.box('lining', lw, 0.0008, iz1 - iz0, lx, iy0 + 0.0004, lz);
+  m.box('lining', lw, 0.0008, iz1 - iz0, lx, iy1 - 0.0004, lz);
+  m.box('lining', lw, iy1 - iy0, 0.0008, lx, (iy0 + iy1) / 2, iz0 + 0.0004);
+  m.box('lining', lw, iy1 - iy0, 0.0008, lx, (iy0 + iy1) / 2, iz1 - 0.0004);
+  m.box('lining', 0.0008, iy1 - iy0, iz1 - iz0, ix1 - 0.0004, (iy0 + iy1) / 2, lz);
+  const ffBig = c.formFactors.includes('atx') ? 'atx' : c.formFactors.includes('matx') ? 'matx' : 'itx';
+  const cpu = boardToCase(c, ffBig, BOARD_LAYOUTS[ffBig].cpu, 0);
+  m.box('dark', 0.0004, 0.085, 0.085, ix1 - 0.0010, cpu[1], cpu[2]); // CPU back-plate cut-out
+  for (const v of [60, 150, 240]) m.box('dark', 0.0004, 0.07, 0.022, ix1 - 0.0010, yAt(v), iz1 - 0.03); // cable routing cut-outs
+  m.box('dark', 0.0004, 0.022, 0.07, ix1 - 0.0010, iy1 - 0.03, iz0 + 0.14); // EPS cable cut-out
+  if (c.bays35 > 0) {
+    const n = c.bays35;
+    const y0 = -h / 2 + 0.05 - 0.025;
+    const zc = dd / 2 - 0.14;
+    const cageH = n * 0.04 + 0.005;
+    for (const sx of [-0.0605, 0.0605]) m.box('cage', 0.002, cageH, 0.15, -0.02 + sx, y0 + cageH / 2, zc);
+    for (let i = 0; i <= n; i++) m.box('cage', 0.121, 0.0015, 0.15, -0.02, y0 + i * 0.04, zc);
+    for (let i = 0; i < n; i++) {
+      const y = -h / 2 + 0.05 + i * 0.04;
+      m.box('tray', 0.116, 0.024, 0.0025, -0.02, y, zc + 0.0755);
+      m.box('latch', 0.022, 0.009, 0.004, -0.02, y, zc + 0.0785);
+      for (const sx of [-0.055, 0.055]) m.box('tray', 0.003, 0.022, 0.15, -0.02 + sx, y, zc);
+    }
+  }
   m.build(g);
   m.buildRotors(g);
   return g;

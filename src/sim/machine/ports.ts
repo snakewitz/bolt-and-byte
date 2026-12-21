@@ -27,6 +27,24 @@ export interface PortDef {
   axis: readonly [number, number, number];
 }
 
+/** Where the n-th PSU cable plug sits on the PSU's output face (offset from the face center, metres). The 24-pin is centered, the rest fill rows. */
+export function psuStubOffset(i: number): [number, number] {
+  if (i === 0) return [-0.05, 0];
+  const j = i - 1;
+  return [-0.02 + (j % 4) * 0.026, 0.03 - Math.floor(j / 4) * 0.022];
+}
+
+/** The cable plugs a PSU offers, in port order. */
+export function psuStubTypes(psu: { connectors: { eps8: number; pcie8: number; pcie6: number; hpwr12: number; sata: number } }): ConnType[] {
+  const t: ConnType[] = ['atx24'];
+  for (let i = 0; i < psu.connectors.eps8; i++) t.push('eps8');
+  for (let i = 0; i < psu.connectors.pcie8; i++) t.push('pcie8');
+  for (let i = 0; i < psu.connectors.pcie6; i++) t.push('pcie6');
+  for (let i = 0; i < psu.connectors.hpwr12; i++) t.push('hpwr');
+  for (let i = 0; i < Math.min(psu.connectors.sata, 4); i++) t.push('sata-pwr');
+  return t;
+}
+
 const add = (a: Vec3t, x: number, y: number, z: number): Vec3t => [a[0] + x, a[1] + y, a[2] + z];
 
 /** All ports that exist right now (depends on mounted parts). */
@@ -52,7 +70,7 @@ export function portsFor(m: MachineState, parts: Parts): PortDef[] {
     for (let i = 0; i < psu.connectors.pcie6; i++) list.push({ id: `psu:pcie6-${i}`, type: 'pcie6', label: 'PSU PCIe 6-pin cable' });
     for (let i = 0; i < psu.connectors.hpwr12; i++) list.push({ id: `psu:hpwr-${i}`, type: 'hpwr', label: 'PSU 12VHPWR cable' });
     for (let i = 0; i < Math.min(psu.connectors.sata, 4); i++) list.push({ id: `psu:sata-${i}`, type: 'sata-pwr', label: 'PSU SATA power cable' });
-    list.forEach((p, i) => out.push({ ...p, side: 'src', pos: add(ps.pos, -0.05 + (i % 6) * 0.02, ps.size[1] / 2 - 0.012 - Math.floor(i / 6) * 0.03, ps.size[2] / 2 + 0.004), axis: [0, 0, 1] }));
+    list.forEach((p, i) => out.push({ ...p, side: 'src', pos: add(ps.pos, psuStubOffset(i)[0], psuStubOffset(i)[1], psu.size[2] - ps.size[2] / 2 + 0.004), axis: [0, 0, 1] }));
   }
   if (mb && BL) {
     out.push({ id: 'mb:atx24', type: 'atx24', side: 'dst', label: 'Motherboard 24-pin socket', pos: at(BL.u - 6, 100), axis: [-1, 0, 0] });

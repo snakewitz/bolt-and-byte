@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CoolerDef, FanDef, PasteDef, PsuDef, StorageDef } from '../../sim/parts/types';
+import { psuStubOffset, psuStubTypes } from '../../sim/machine/ports';
 import { box, canvasMat, cyl, fanRotor, label, mat } from './kit';
 
 const METAL = (): THREE.MeshStandardMaterial => mat(0xaeb4bd, 0.35, 0.8);
@@ -15,19 +16,16 @@ export function buildPsu(d: PsuDef): THREE.Group {
   for (let i = 2; i <= 4; i += 2) cyl(g, fr * 0.22 * i, 0.0012, mat(0x2a2d33, 0.5, 0.6), 0, h / 2 + 0.003, -dd * 0.1, 'y', 28).scale.y = 1;
   for (let k = 0; k < 3; k++) { const sp = box(g, fr * 2, 0.0012, 0.0012, mat(0x2a2d33, 0.5, 0.6), 0, h / 2 + 0.0035, -dd * 0.1); sp.rotation.y = (k / 3) * Math.PI; }
   label(g, [d.brand, `${d.model} ${d.watts}W`], '#e2e4e8', '#16181c', w * 0.9, dd * 0.24, 0, h / 2 + 0.0006, dd * 0.36);
-  // modular output panel: labelled sockets drawn on a texture
-  const panel = canvasMat(256, 128, (c) => {
-    c.fillStyle = '#08090b'; c.fillRect(0, 0, 256, 128);
-    const rows: [string, number, string][] = [['24P', 2, '#e8e8ee'], ['CPU', 2, '#ffd23f'], ['PCIe', 3, '#4a90e2'], ['SATA', 2, '#ff8a1f']];
-    rows.forEach(([name, n, col], r) => {
-      const y = 8 + (r % 2) * 58;
-      const x0 = 8 + Math.floor(r / 2) * 124;
-      c.fillStyle = col; c.font = 'bold 12px system-ui'; c.fillText(name, x0, y + 10);
-      for (let i = 0; i < n; i++) { c.fillStyle = '#23262c'; c.fillRect(x0 + i * 38, y + 16, 34, 30); c.fillStyle = '#050506'; for (let p = 0; p < 4; p++) c.fillRect(x0 + i * 38 + 4 + p * 7, y + 22, 5, 18); }
-    });
-  }, 0.6, 0.2);
-  const front = box(g, w * 0.9, h * 0.8, 0.003, panel, 0, 0, dd / 2 + 0.0008);
-  front.rotation.y = 0;
+  // modular output face: one socket housing exactly where each cable plug sits (see psuStubOffset)
+  const face = mat(0x0c0d10, 0.7, 0.2);
+  box(g, w * 0.94, h * 0.9, 0.002, face, 0, 0, dd / 2 + 0.001);
+  const sock: Record<string, [number, number, number]> = { atx24: [0.012, 0.05, 0xdcdfe6], eps8: [0.024, 0.012, 0xf2c230], pcie8: [0.021, 0.012, 0x3d7bff], pcie6: [0.016, 0.012, 0x2ec4b6], hpwr: [0.02, 0.009, 0xb05cff], 'sata-pwr': [0.02, 0.006, 0xff8a2b] };
+  psuStubTypes(d).forEach((t, i) => {
+    const [sw, sh, col] = sock[t]!;
+    const [ox, oy] = psuStubOffset(i);
+    box(g, sw + 0.005, sh + 0.005, 0.003, mat(0x1b1d22, 0.6, 0.2), ox, oy, dd / 2 + 0.003);
+    box(g, sw + 0.0012, 0.0012, 0.0008, mat(col, 0.5), ox, oy + sh / 2 + 0.0034, dd / 2 + 0.0045); // color-coded rim
+  });
   // rear: vent mesh, AC inlet, switch
   const vent = canvasMat(128, 64, (c) => {
     c.fillStyle = '#0b0c0e'; c.fillRect(0, 0, 128, 64);

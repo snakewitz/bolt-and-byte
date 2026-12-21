@@ -96,7 +96,7 @@ try {
   check((await api('buildAllModels')) >= 100, 'procedural models exist for every catalog part');
   const ri = await api('renderInfo');
   console.log('render info with a full build on the bench:', JSON.stringify(ri));
-  check(ri.calls < 900, `draw call budget (${ri.calls})`);
+  check(ri.calls < 1100, `draw call budget (${ri.calls})`);
   await api('benchView', 0.75, 1.05, 0);
   await shot('3a-closeup');
   await api('autoCable');
