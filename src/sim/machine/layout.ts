@@ -118,7 +118,7 @@ export function fastenersFor(m: MachineState, parts: Parts): FastenerDef[] {
   const [w, h, d] = c.size;
   const out: FastenerDef[] = [];
   for (const { id, pt } of standoffSpots(c)) out.push({ id, type: 'standoff', tool: 'hex', requires: null, pos: boardToCase(c, 'atx', pt, 0.0), axis: [-1, 0, 0], label: 'Motherboard standoff' });
-  out.push({ id: 'thumb-0', type: 'thumb', tool: 'hand', requires: null, pos: [-w / 2 + 0.02, h / 2 - 0.035, -d / 2], axis: [0, 0, -1], label: 'Side panel thumbscrew' });
+  out.push({ id: 'thumb-0', type: 'thumb', tool: 'hand', requires: null, pos: [-w / 2 + 0.014, h / 2 - 0.016, -d / 2 - 0.006], axis: [0, 0, -1], label: 'Side panel thumbscrew' });
   out.push({ id: 'thumb-1', type: 'thumb', tool: 'hand', requires: null, pos: [-w / 2 + 0.02, -h / 2 + 0.2 * h, -d / 2], axis: [0, 0, -1], label: 'Side panel thumbscrew' });
   const mb = moboOf(m, parts);
   if (mb) {
@@ -126,12 +126,12 @@ export function fastenersFor(m: MachineState, parts: Parts): FastenerDef[] {
     BL.holes.forEach((p, i) => out.push({ id: `mb-${i}`, type: 'mobo', tool: 'ph2', requires: 'mobo', pos: boardToCase(c, mb.formFactor, p, 0.001), axis: [-1, 0, 0], label: 'Motherboard screw' }));
     BL.m2.slice(0, mb.m2Slots).forEach((p, i) => out.push({ id: `m2s-${i}`, type: 'm2', tool: 'ph1', requires: `m2-${i}`, pos: boardToCase(c, mb.formFactor, { u: p.u + BL.m2Len / 2 + 3, v: p.v }, 0.004), axis: [-1, 0, 0], label: 'M.2 screw' }));
     const slotY = boardToCase(c, mb.formFactor, BL.pcie)[1];
-    for (const k of [0, 1]) out.push({ id: `gpus-${k}`, type: 'bracket', tool: 'ph2', requires: 'pcie-0', pos: [boardPlaneX(c) - 0.012, slotY + 0.012 - k * 0.03, -d / 2], axis: [0, 0, -1], label: 'Expansion bracket screw' });
+    for (const k of [0, 1]) out.push({ id: `gpus-${k}`, type: 'bracket', tool: 'ph2', requires: 'pcie-0', pos: [boardPlaneX(c) - 0.012, slotY + 0.012 - k * 0.03, -d / 2 - 0.003], axis: [0, 0, -1], label: 'Expansion bracket screw' });
   }
   const psu = slotsFor(m, parts).find((s) => s.id === 'psu');
   if (psu) {
-    const [px, py, pz] = psu.pos;
-    const rear = pz - psu.size[2] / 2;
+    const [px, py] = psu.pos;
+    const rear = -d / 2 - 0.003; // outer face of the PSU plate on the case's rear wall
     for (const [i, [dx, dy]] of ([[-0.058, 0.03], [0.058, 0.03], [-0.058, -0.03], [0.058, -0.03]] as const).entries()) {
       out.push({ id: `psus-${i}`, type: 'psu', tool: 'ph2', requires: 'psu', pos: [px + dx * (psu.size[0] / 0.15), py + dy * (psu.size[1] / 0.086), rear], axis: [0, 0, -1], label: 'PSU screw' });
     }

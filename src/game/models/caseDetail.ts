@@ -136,7 +136,6 @@ export function buildCaseDetail(inp: DetailInput): THREE.Group {
   if (inp.gpu) {
     const y = yAt(175) + 0.0135;
     m.box('shield', 0.06, 0.0406, 0.002, plane - 0.05, y, zr);
-    for (const sy of [-0.012, 0.012]) m.cyl('steel', 0.0035, 0.003, 'z', plane - 0.005, y + sy * 1.4, zr - 0.0022, 10);
     for (let i = 0; i < 6; i++) m.box('dark', 0.012, 0.0022, 0.0006, plane - 0.095 + i * 0.0, y + (i - 2.5) * 0.0055, zr - 0.0012);
   }
   if (inp.mobo) {
@@ -158,11 +157,10 @@ export function buildCaseDetail(inp: DetailInput): THREE.Group {
     for (let i = 0; i < 6; i++) m.box('dark', pw * 0.7, 0.0028, 0.0008, px - 0.005, py - 0.005 - ph * 0.12 - i * 0.0052 + 0.026, zr - 0.0022);
     m.box('trim', 0.034, 0.026, 0.004, px + pw * 0.27, py + 0.012, zr - 0.001); // switch bezel
     m.box('sticker', 0.03, 0.014, 0.0006, px + pw * 0.27, py - ph * 0.3, zr - 0.0022);
-    for (const sx of [-0.0675, 0.0675]) for (const sy of [-0.03, 0.03]) m.cyl('steel', 0.0032, 0.003, 'z', px + sx * (pw / 0.15), py + sy * (ph / 0.086), zr - 0.0022, 8);
   }
 
   // ---------- rear: side panel thumbscrews ----------
-  for (const sy of [-1, 1]) {
+  for (const sy of [-1]) { // (the top one is the real, removable thumbscrew)
     m.cyl('steel', 0.0045, 0.006, 'z', -w / 2 + 0.014, sy * (h / 2 - 0.016), zr - 0.003, 12);
     m.box('dark', 0.006, 0.0012, 0.001, -w / 2 + 0.014, sy * (h / 2 - 0.016), zr - 0.0063);
   }
