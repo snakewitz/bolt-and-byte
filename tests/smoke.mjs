@@ -124,6 +124,15 @@ try {
   const bi = await api('bootInfo');
   check(bi.on && bi.screen === 'os', `PC should boot to the OS (got ${JSON.stringify(bi)})`);
   await shot('3c-booted');
+  await page.evaluate(() => { window.__game.game.state.rig.usb = 'os'; });
+  await page.evaluate(() => { const g = window.__game.game; g.bench.view = 'inside'; g.bench.cycleView(g.machine); });
+  await page.waitForTimeout(1200);
+  await shot('3c-usb-a');
+  await page.evaluate(() => { const g = window.__game.game; g.bench.view = 'overview'; g.bench.cycleView(g.machine); });
+  await page.waitForTimeout(1200);
+  await shot('3c-inside-fans');
+  await page.evaluate(() => { window.__game.game.state.rig.usb = 'none'; });
+  await api('benchView', 0.8, 0.5, 0.2);
   // full-screen monitor: open the benchmark app
   await api('overlay', 'monitor');
   await page.click('[data-v="bench"]');

@@ -11,6 +11,7 @@
 - v0.16.3: Esc from the pause menu no longer reopens the menu when the browser drops/refuses the mouse lock (2.5 s grace, click to re-capture).
 - v0.16.4: goal panel no longer pops open on its own (hover or H only).
 - v0.16.5: screws are easier to hit (angle-based snapping to the nearest screw), hold keeps progress through small mouse slips (0.25 s), screw heads show a cross, the screw spins and lifts out / sinks in while holding, rising ratchet pitch + ping when it comes free.
+- v0.16.6: fan animation reworked (spin-up and coast-down, blades crawl visibly under a motion-blur disc instead of aliasing, pitched blades, correct spin axis for GPU/PSU/cooler fans); inserted USB stick is now drawn in the front port and slides in.
 - TODO: USB drawer polish, CPU/board close-ups.
 
 ## Done (P0 + P1)

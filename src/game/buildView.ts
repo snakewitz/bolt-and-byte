@@ -5,7 +5,7 @@ import type { FastenerDef, MachineState, SlotDef, HotbarTool } from '../sim/mach
 import type { PartDef } from '../sim/parts/types';
 import { MACHINE } from '../sim/world/bench';
 import type { BenchMachine } from './benchMachine';
-import { cloneModel, disposeClone, mat } from './models/kit';
+import { cloneModel, disposeClone, fanBlurMat, mat } from './models/kit';
 import type { PartModels } from './models';
 import { partPose } from './partPose';
 import { CableView } from './cableView';
@@ -61,6 +61,7 @@ export class BuildView {
   private visuals = new Map<string, Visual>();
   private tempScrew = new THREE.Mesh(headGeo, screwMat);
   private progressId: string | null = null;
+  private fanW = 0;
   private tmpV = new THREE.Vector3();
   readonly cables = new CableView();
   private rotors: THREE.Object3D[] = [];
@@ -326,7 +327,10 @@ export class BuildView {
   }
 
   tick(dt: number): void {
-    if (!this.spin) return;
-    for (const r of this.rotors) r.rotation.z += dt * 18;
+    this.fanW += ((this.spin ? 28 : 0) - this.fanW) * (1 - Math.exp(-(this.spin ? 1.5 : 0.7) * dt));
+    fanBlurMat.opacity = Math.min(0.8, Math.max(0, (this.fanW - 8) / 14));
+    if (this.fanW < 0.05) return;
+    // blades slow to a visible crawl under a blur disc, like a real fan seen at 60 fps
+    for (const r of this.rotors) r.rotation[(r.userData['spinAxis'] as 'y' | 'z' | undefined) ?? 'z'] += Math.min(this.fanW, 9) * dt;
   }
 }

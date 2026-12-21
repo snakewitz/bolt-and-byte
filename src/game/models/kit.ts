@@ -94,6 +94,30 @@ export function canvasMat(w: number, h: number, draw: (g: CanvasRenderingContext
   return new THREE.MeshStandardMaterial({ map: t, roughness: rough, metalness: metal });
 }
 
+/** Soft radial smear that stands in for spinning blades (motion blur). Opacity is driven by the fan speed. */
+export function blurTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grd = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+  grd.addColorStop(0, 'rgba(60,64,72,0.85)');
+  grd.addColorStop(0.55, 'rgba(70,74,84,0.7)');
+  grd.addColorStop(0.9, 'rgba(90,96,108,0.55)');
+  grd.addColorStop(1, 'rgba(90,96,108,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export function makeBlurMat(): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ map: blurTexture(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+}
+
+/** Shared by fans inside part models (GPU, PSU, cooler). */
+export const fanBlurMat = makeBlurMat();
+
 /** A fan with frame ring, hub and swept blades. Axis along `axis`; returns the rotor group (blades + hub) so callers can spin it. */
 export function fanRotor(parent: THREE.Object3D, r: number, x: number, y: number, z: number, axis: 'y' | 'z', bladeColor = 0x1b1d22, blades = 9): THREE.Group {
   const holder = new THREE.Group();
@@ -105,13 +129,18 @@ export function fanRotor(parent: THREE.Object3D, r: number, x: number, y: number
   holder.add(ring);
   const rotor = new THREE.Group();
   rotor.name = 'rotor';
+  rotor.userData['spinAxis'] = 'y';
   holder.add(rotor);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(r * 0.98, 28).rotateX(-Math.PI / 2), fanBlurMat);
+  disc.position.y = r * 0.07;
+  disc.renderOrder = 5;
+  holder.add(disc);
   // hub + blades merged into one mesh (keeps draw calls low)
   const geos: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(r * 0.2, r * 0.2, r * 0.12, 14)];
   for (let j = 0; j < blades; j++) {
     const a = (j / blades) * Math.PI * 2;
     const bg = new THREE.BoxGeometry(r * 0.28, r * 0.03, r * 0.78);
-    bg.rotateZ(0.35);
+    bg.rotateZ(0.5);
     bg.rotateY(Math.PI / 2 - a + 0.45);
     bg.translate(Math.cos(a) * r * 0.58, 0, Math.sin(a) * r * 0.58);
     geos.push(bg);

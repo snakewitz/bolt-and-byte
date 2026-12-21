@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { ALL_ITEM_KINDS } from '../data/items';
 import { boardToCase, caseOf, slotsFor } from '../sim/machine/layout';
 import { buildCaseDetail, disposeDetail } from './models/caseDetail';
-import { plugModel, socketModel, type PlugType, type SocketType } from './models/ports';
+import { makeBlurMat } from './models/kit';
+import { plugModel, socketModel, usbStick, type PlugType, type SocketType } from './models/ports';
 import type { SaveGame } from '../sim/core/save';
 import { CABLE_LABEL, CABLE_LENGTH, connect, getPort, strandedWires, wireAt, withinReach, type CableKind, type PortDef, type StickKind } from '../sim/rig/wiring';
 import type { AudioManager } from './audio';
@@ -80,6 +81,10 @@ export class RigWorld {
   private rocker: THREE.Mesh | null = null;
   private rotors: THREE.Object3D[] = [];
   private fanSpeed = 0;
+  private fanBlur = makeBlurMat();
+  private stick: THREE.Object3D | null = null;
+  private stickKind = 'none';
+  private stickT = 1;
   private q = new THREE.Quaternion();
   private na = new THREE.Vector3();
   private nb = new THREE.Vector3();
@@ -508,6 +513,8 @@ export class RigWorld {
     this.pcGroup.clear();
     this.rocker = null;
     this.rotors = [];
+    this.stick = null;
+    this.stickKind = 'none';
     for (const [k, p] of [...this.plugs]) if (k.startsWith('w') || k === 'pending') { p.parent?.remove(p); this.plugs.delete(k); }
     const c = caseOf(state.build, state.parts);
     const prevCase = this.pcCase;
@@ -570,6 +577,13 @@ export class RigWorld {
     const detail = buildCaseDetail({ c, mobo: !!state.build.mounts['mobo'], gpu: !!state.build.mounts['pcie-0'], psu: psu && hasPsu ? { pos: [psu.pos[0], psu.pos[1], psu.pos[2]], size: [psu.size[0], psu.size[1], psu.size[2]] } : null });
     g.add(detail);
     this.rotors = (detail.userData['rotors'] as THREE.Object3D[] | undefined) ?? [];
+    for (const r of this.rotors) {
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.052, 28), this.fanBlur);
+      disc.position.copy(r.position);
+      disc.position.z += 0.0055;
+      disc.renderOrder = 5;
+      r.parent?.add(disc);
+    }
     void w;
     // cables that lost their port (part removed) are pulled out
     const avail = new Set([...this.ports.keys()]);
@@ -620,12 +634,42 @@ export class RigWorld {
     this.drawer.position.z = this.drawerT * 0.34;
     // pending cable only while a cable is in the hands
     if (this.pending && !this.heldCable()) this.pending = null;
-    this.fanSpeed += ((this.d.rig.on ? 28 : 0) - this.fanSpeed) * (1 - Math.exp(-1.5 * dt));
-    if (this.fanSpeed > 0.05) for (const r of this.rotors) r.rotation.z += this.fanSpeed * dt;
+    // spin up quickly, coast down slowly; above ~8 rad/s the blades turn into a blur disc and only crawl visibly
+    this.fanSpeed += ((this.d.rig.on ? 28 : 0) - this.fanSpeed) * (1 - Math.exp(-(this.d.rig.on ? 1.5 : 0.7) * dt));
+    this.fanBlur.opacity = Math.min(0.8, Math.max(0, (this.fanSpeed - 8) / 14));
+    if (this.fanSpeed > 0.05) for (const r of this.rotors) r.rotation.z += Math.min(this.fanSpeed, 9) * dt;
+    this.updateStick(dt);
     if (this.rocker) this.rocker.rotation.x = state.rig.psuSwitch ? 0.35 : -0.35;
     this.drawPending();
     this.drawWires();
     this.drawScreen();
+  }
+
+  /** The USB stick sits in the front port, sliding in when plugged. */
+  private updateStick(dt: number): void {
+    const want = this.d.state.rig.usb;
+    const port = this.ports.get('usb-front')?.obj;
+    if (want !== this.stickKind || (want !== 'none' && !this.stick && port)) {
+      if (this.stick) {
+        this.stick.parent?.remove(this.stick);
+        this.stick = null;
+      }
+      this.stickKind = want;
+      if (want !== 'none' && port) {
+        const color = ALL_ITEM_KINDS[`usb-${want}`]?.color ?? 0x2f6bb0;
+        const m = usbStick(color);
+        m.scale.setScalar(1.15);
+        m.rotation.y = Math.PI / 2;
+        port.add(m);
+        this.stick = m;
+        this.stickT = 0;
+      }
+    }
+    if (this.stick) {
+      this.stickT = Math.min(1, this.stickT + dt * 5);
+      const e = 1 - (1 - this.stickT) * (1 - this.stickT);
+      this.stick.position.set(0, 0, 0.034 + (1 - e) * 0.05);
+    }
   }
 
   private portWorld(id: string, out: THREE.Vector3): boolean {

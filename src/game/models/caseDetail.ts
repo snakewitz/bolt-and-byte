@@ -54,7 +54,7 @@ class Merger {
   /** Fan blades are separate meshes (one per fan) so they can spin. */
   buildRotors(parent: THREE.Object3D): void {
     const blades: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 9; i++) blades.push(new THREE.BoxGeometry(0.036, 0.014, 0.0016).translate(0.034, 0, 0).rotateZ((i / 9) * Math.PI * 2));
+    for (let i = 0; i < 9; i++) blades.push(new THREE.BoxGeometry(0.036, 0.02, 0.0016).rotateX(0.6).translate(0.034, 0, 0).rotateZ((i / 9) * Math.PI * 2));
     blades.push(new THREE.CylinderGeometry(0.016, 0.016, 0.014, 16).rotateX(Math.PI / 2));
     const geo = mergeGeometries(blades, false)!;
     for (const b of blades) b.dispose();
