@@ -34,13 +34,14 @@ export class Hud {
     this.objectiveEl = root.querySelector('.objective')!;
   }
 
-  /** Compact goal pill; the steps unfold on hover (or with H, or for a few seconds when the goal changes). */
+  /** Compact goal pill; the steps unfold on hover (or with H). */
   setObjective(info: { title: string; steps: string[] } | null): void {
     const key = info ? JSON.stringify(info) : null;
     if (key === this.lastObjective) return;
     this.lastObjective = key;
     this.objectiveEl.hidden = !info;
     if (!info) return;
+    const wasOpen = this.objectiveEl.classList.contains('open');
     this.objectiveEl.replaceChildren();
     const head = document.createElement('div');
     head.className = 'obj-head';
@@ -58,9 +59,8 @@ export class Hud {
       body.appendChild(li);
     }
     this.objectiveEl.append(head, body);
-    this.objectiveEl.classList.add('open');
-    clearTimeout(this.peekUntil);
-    this.peekUntil = window.setTimeout(() => this.objectiveEl.classList.remove('open'), 6000);
+    // Never pop open by itself: only hover or H show the steps (an open panel stays open while its text updates).
+    this.objectiveEl.classList.toggle('open', wasOpen);
   }
 
   toggleObjective(): void {
