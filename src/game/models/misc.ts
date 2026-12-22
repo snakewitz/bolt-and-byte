@@ -1,42 +1,8 @@
 import * as THREE from 'three';
-import type { CoolerDef, FanDef, PasteDef, PsuDef, StorageDef } from '../../sim/parts/types';
-import { psuStubOffset, psuStubTypes } from '../../sim/machine/ports';
-import { box, canvasMat, cyl, fanRotor, label, mat } from './kit';
+import type { CoolerDef, FanDef, PasteDef, StorageDef } from '../../sim/parts/types';
+import { box, cyl, fanRotor, label, mat } from './kit';
 
 const METAL = (): THREE.MeshStandardMaterial => mat(0xaeb4bd, 0.35, 0.8);
-
-/** PSU native pose: +z = front (cable outputs), -z = rear (AC socket + switch), +y = fan side (top label). */
-export function buildPsu(d: PsuDef): THREE.Group {
-  const g = new THREE.Group();
-  const [w, h, dd] = d.size;
-  box(g, w, h, dd, mat(0x16181c, 0.55, 0.35));
-  // fan side: grille rings + spokes + fan blades under it
-  const fr = Math.min(w, dd) * 0.4;
-  fanRotor(g, fr * 0.85, 0, h / 2 + 0.001, -dd * 0.1, 'y', 0x1d1f24, 11);
-  for (let i = 2; i <= 4; i += 2) cyl(g, fr * 0.22 * i, 0.0012, mat(0x2a2d33, 0.5, 0.6), 0, h / 2 + 0.003, -dd * 0.1, 'y', 28).scale.y = 1;
-  for (let k = 0; k < 3; k++) { const sp = box(g, fr * 2, 0.0012, 0.0012, mat(0x2a2d33, 0.5, 0.6), 0, h / 2 + 0.0035, -dd * 0.1); sp.rotation.y = (k / 3) * Math.PI; }
-  label(g, [d.brand, `${d.model} ${d.watts}W`], '#e2e4e8', '#16181c', w * 0.9, dd * 0.24, 0, h / 2 + 0.0006, dd * 0.36);
-  // modular output face: one socket housing exactly where each cable plug sits (see psuStubOffset)
-  const face = mat(0x0c0d10, 0.7, 0.2);
-  box(g, w * 0.94, h * 0.9, 0.002, face, 0, 0, dd / 2 + 0.001);
-  const sock: Record<string, [number, number, number]> = { atx24: [0.012, 0.05, 0xdcdfe6], eps8: [0.024, 0.012, 0xf2c230], pcie8: [0.021, 0.012, 0x3d7bff], pcie6: [0.016, 0.012, 0x2ec4b6], hpwr: [0.02, 0.009, 0xb05cff], 'sata-pwr': [0.02, 0.006, 0xff8a2b] };
-  psuStubTypes(d).forEach((t, i) => {
-    const [sw, sh, col] = sock[t]!;
-    const [ox, oy] = psuStubOffset(i);
-    box(g, sw + 0.005, sh + 0.005, 0.003, mat(0x1b1d22, 0.6, 0.2), ox, oy, dd / 2 + 0.003);
-    box(g, sw + 0.0012, 0.0012, 0.0008, mat(col, 0.5), ox, oy + sh / 2 + 0.0034, dd / 2 + 0.0045); // color-coded rim
-  });
-  // rear: vent mesh, AC inlet, switch
-  const vent = canvasMat(128, 64, (c) => {
-    c.fillStyle = '#0b0c0e'; c.fillRect(0, 0, 128, 64);
-    c.fillStyle = '#3a3d44';
-    for (let y = 4; y < 64; y += 8) for (let x = 4 + ((y / 8) % 2) * 4; x < 128; x += 8) c.fillRect(x, y, 4, 4);
-  }, 0.6, 0.4);
-  box(g, w * 0.5, h * 0.7, 0.003, vent, w * 0.2, 0, -dd / 2 - 0.0008);
-  box(g, 0.05, 0.02, 0.006, mat(0x050506), -w * 0.2, 0.0, -dd / 2 - 0.002);
-  box(g, 0.02, 0.012, 0.01, mat(0xd8d8d8, 0.4), -w * 0.2, 0.018, -dd / 2 - 0.004); // rocker switch
-  return g;
-}
 
 /** Cooler native pose: base plate bottom at -y, height along +y. AIO: pump head near -x, radiator towards +x. */
 export function buildCooler(d: CoolerDef): THREE.Group {

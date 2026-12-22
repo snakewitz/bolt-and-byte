@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { PartDef } from '../../sim/parts/types';
 import { buildCaseItem } from './caseModel';
 import { cloneModel } from './kit';
-import { buildPsu, buildCooler, buildStorage, buildFan, buildPaste } from './misc';
+import { buildCooler, buildStorage, buildFan, buildPaste } from './misc';
+import { buildPsu } from './psu';
 import { buildBoard, buildCpu, buildGpu, buildRam } from './pcb';
 
 function build(d: PartDef): THREE.Object3D {

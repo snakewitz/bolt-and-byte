@@ -46,6 +46,41 @@ export function boardCenter(c: CaseDef, ff: FormFactor): Vec3t {
   return boardToCase(c, ff, { u: L.u / 2, v: L.v / 2 });
 }
 
+const maxFf = (c: CaseDef): FormFactor => (c.formFactors.includes('atx') ? 'atx' : c.formFactors.includes('matx') ? 'matx' : 'itx');
+
+/** Where the power supply sits (floor of the case, against the rear wall). */
+export function psuBay(c: CaseDef): { pos: Vec3t; size: Vec3t } {
+  const [, h, d] = c.size;
+  const size: Vec3t = c.psuFormFactor === 'sfx' ? [0.125, 0.063, 0.13] : [0.15, 0.086, 0.18];
+  return { size, pos: [0, -h / 2 + WALL + size[1] / 2, -d / 2 + WALL + size[2] / 2] };
+}
+
+/** Screw offsets from the center of a power supply's rear plate (`w` = visible plate width). */
+export function psuScrewAt(w: number, h: number): [number, number] {
+  return [Math.min(w > 0.13 ? 0.058 : 0.0545, w / 2 - 0.006), (0.03 * h) / 0.086];
+}
+
+/** Expansion slots of the rear wall: center height of each cover (top first), the covers' x range and the screw tab at their open end. */
+export function rearSlots(c: CaseDef): { ys: number[]; x0: number; x1: number; screwX: number } {
+  const slotY = boardToCase(c, maxFf(c), BOARD_LAYOUTS[maxFf(c)].pcie)[1];
+  const psu = psuBay(c);
+  const floor = psu.pos[1] + psu.size[1] / 2 + 0.006;
+  const ys: number[] = [];
+  for (let k = 0; k < 7; k++) {
+    const y = slotY + 0.0258 - k * 0.02032;
+    if (y - 0.0089 > floor) ys.push(y);
+  }
+  const plane = boardPlaneX(c);
+  const screwX = Math.max(plane - 0.126, -c.size[0] / 2 + 0.008);
+  return { ys, x0: screwX + 0.007, x1: plane - 0.012, screwX };
+}
+
+/** x of the drive cage's front flange (towards the open side) and half its depth along z. */
+export function cageFront(c: CaseDef): number {
+  return Math.max(-0.0815, -c.size[0] / 2 + 0.016);
+}
+export const CAGE_EAR_Z = 0.081;
+
 const FAN_Y_FRONT = (c: CaseDef, i: number): number => c.size[1] / 2 - 0.115 - i * 0.125;
 
 function fanSlot(c: CaseDef, id: string): SlotDef {
@@ -66,15 +101,12 @@ export function slotsFor(m: MachineState, parts: Parts): SlotDef[] {
     return [{ id: 'case', kind: 'case', parent: 'bench', accepts: ['case'], label: 'Workbench build spot', pos: [0, 0.14, 0], size: [0.24, 0.3, 0.46], orient: 'native' }];
   }
   const [, h, d] = c.size;
-  const psuSfx = c.psuFormFactor === 'sfx';
-  const psuSize: Vec3t = psuSfx ? [0.125, 0.063, 0.13] : [0.15, 0.086, 0.18];
   const slots: SlotDef[] = [
-    { id: 'psu', kind: 'psu', parent: 'case', accepts: ['psu'], label: `PSU bay (${c.psuFormFactor.toUpperCase()})`, pos: [0, -h / 2 + WALL + psuSize[1] / 2, -d / 2 + WALL + psuSize[2] / 2], size: psuSize, orient: 'native' },
+    { id: 'psu', kind: 'psu', parent: 'case', accepts: ['psu'], label: `PSU bay (${c.psuFormFactor.toUpperCase()})`, ...psuBay(c), orient: 'native' },
   ];
   // Motherboard tray (largest supported board defines the pick box)
-  const maxFf: FormFactor = c.formFactors.includes('atx') ? 'atx' : c.formFactors.includes('matx') ? 'matx' : 'itx';
-  const L = BOARD_LAYOUTS[maxFf];
-  slots.push({ id: 'mobo', kind: 'mobo', parent: 'case', accepts: ['motherboard'], label: 'Motherboard tray', pos: boardCenter(c, maxFf), size: [0.03, L.v / 1000, L.u / 1000], orient: 'board' });
+  const L = BOARD_LAYOUTS[maxFf(c)];
+  slots.push({ id: 'mobo', kind: 'mobo', parent: 'case', accepts: ['motherboard'], label: 'Motherboard tray', pos: boardCenter(c, maxFf(c)), size: [0.03, L.v / 1000, L.u / 1000], orient: 'board' });
   for (const f of c.fanMounts) slots.push(fanSlot(c, f));
   for (let i = 0; i < c.bays35; i++) slots.push({ id: `bay35-${i}`, kind: 'bay35', parent: 'case', accepts: ['storage'], label: '3.5" drive bay', pos: [-0.02, -h / 2 + 0.05 + i * 0.04, d / 2 - 0.14], size: [0.11, 0.03, 0.15], orient: 'native' });
   for (let i = 0; i < c.bays25; i++) slots.push({ id: `bay25-${i}`, kind: 'bay25', parent: 'case', accepts: ['storage'], label: '2.5" drive bay', pos: [0.02, -h / 2 + 0.05 + (c.bays35 + i) * 0.035, d / 2 - 0.14], size: [0.075, 0.012, 0.105], orient: 'native' });
@@ -118,33 +150,38 @@ export function fastenersFor(m: MachineState, parts: Parts): FastenerDef[] {
   const [w, h, d] = c.size;
   const out: FastenerDef[] = [];
   for (const { id, pt } of standoffSpots(c)) out.push({ id, type: 'standoff', tool: 'hex', requires: null, pos: boardToCase(c, 'atx', pt, 0.0), axis: [-1, 0, 0], label: 'Motherboard standoff' });
-  out.push({ id: 'thumb-0', type: 'thumb', tool: 'hand', requires: null, pos: [-w / 2 + 0.014, h / 2 - 0.016, -d / 2 - 0.006], axis: [0, 0, -1], label: 'Side panel thumbscrew' });
-  out.push({ id: 'thumb-1', type: 'thumb', tool: 'hand', requires: null, pos: [-w / 2 + 0.02, -h / 2 + 0.2 * h, -d / 2], axis: [0, 0, -1], label: 'Side panel thumbscrew' });
+  const rearTab = -d / 2 - 0.0012; // the side panel's screw tabs lie on the rear wall
+  out.push({ id: 'thumb-0', type: 'thumb', tool: 'hand', requires: null, pos: [-w / 2 + 0.016, h / 2 - 0.018, rearTab], axis: [0, 0, -1], label: 'Side panel thumbscrew' });
+  out.push({ id: 'thumb-1', type: 'thumb', tool: 'hand', requires: null, pos: [-w / 2 + 0.016, -h / 2 + 0.2 * h, rearTab], axis: [0, 0, -1], label: 'Side panel thumbscrew' });
   const mb = moboOf(m, parts);
   if (mb) {
     const BL = BOARD_LAYOUTS[mb.formFactor];
-    BL.holes.forEach((p, i) => out.push({ id: `mb-${i}`, type: 'mobo', tool: 'ph2', requires: 'mobo', pos: boardToCase(c, mb.formFactor, p, 0.001), axis: [-1, 0, 0], label: 'Motherboard screw' }));
+    BL.holes.forEach((p, i) => out.push({ id: `mb-${i}`, type: 'mobo', tool: 'ph2', requires: 'mobo', pos: boardToCase(c, mb.formFactor, p, 0.0002), axis: [-1, 0, 0], label: 'Motherboard screw' }));
     BL.m2.slice(0, mb.m2Slots).forEach((p, i) => out.push({ id: `m2s-${i}`, type: 'm2', tool: 'ph1', requires: `m2-${i}`, pos: boardToCase(c, mb.formFactor, { u: p.u + BL.m2Len / 2 + 3, v: p.v }, 0.004), axis: [-1, 0, 0], label: 'M.2 screw' }));
-    const slotY = boardToCase(c, mb.formFactor, BL.pcie)[1];
-    for (const k of [0, 1]) out.push({ id: `gpus-${k}`, type: 'bracket', tool: 'ph2', requires: 'pcie-0', pos: [boardPlaneX(c) - 0.012, slotY + 0.012 - k * 0.03, -d / 2 - 0.003], axis: [0, 0, -1], label: 'Expansion bracket screw' });
+    const rs = rearSlots(c); // the card's bracket covers the top two slots
+    for (const k of [0, 1]) out.push({ id: `gpus-${k}`, type: 'bracket', tool: 'ph2', requires: 'pcie-0', pos: [rs.screwX, rs.ys[k] ?? rs.ys[0]!, -d / 2 - 0.002], axis: [0, 0, -1], label: 'Expansion bracket screw' });
   }
   const psu = slotsFor(m, parts).find((s) => s.id === 'psu');
   if (psu) {
     const [px, py] = psu.pos;
     const rear = -d / 2 - 0.003; // outer face of the PSU plate on the case's rear wall
-    for (const [i, [dx, dy]] of ([[-0.058, 0.03], [0.058, 0.03], [-0.058, -0.03], [0.058, -0.03]] as const).entries()) {
-      out.push({ id: `psus-${i}`, type: 'psu', tool: 'ph2', requires: 'psu', pos: [px + dx * (psu.size[0] / 0.15), py + dy * (psu.size[1] / 0.086), rear], axis: [0, 0, -1], label: 'PSU screw' });
+    const [dx, dy] = psuScrewAt(Math.min(psu.size[0], w - 0.004), psu.size[1]);
+    for (const [i, [sx, sy]] of ([[-1, 1], [1, 1], [-1, -1], [1, -1]] as const).entries()) {
+      out.push({ id: `psus-${i}`, type: 'psu', tool: 'ph2', requires: 'psu', pos: [px + sx * dx, py + sy * dy, rear], axis: [0, 0, -1], label: 'PSU screw' });
     }
   }
   for (const s of slotsFor(m, parts)) {
     if (s.kind === 'bay35' || s.kind === 'bay25') {
-      for (const k of [0, 1]) out.push({ id: `drv-${s.id}-${k}`, type: 'drive', tool: 'ph2', requires: s.id, pos: [s.pos[0] + (k ? 1 : -1) * (s.size[0] / 2 - 0.006), s.pos[1] + s.size[1] / 2 + 0.002, s.pos[2] + s.size[2] / 2 - 0.012], axis: [0, 1, 0], label: 'Drive screw' });
+      // through the ears of the drive tray into the cage flange, facing the open side
+      for (const k of [0, 1]) out.push({ id: `drv-${s.id}-${k}`, type: 'drive', tool: 'ph2', requires: s.id, pos: [cageFront(c) - 0.0024, s.pos[1], s.pos[2] + (k ? 1 : -1) * CAGE_EAR_Z], axis: [-1, 0, 0], label: 'Drive screw' });
     }
     if (s.kind === 'fan') {
       for (const k of [0, 1]) {
-        const o = (k ? 1 : -1) * 0.052;
-        const top = s.orient === 'fanTop';
-        out.push({ id: `fans-${s.id}-${k}`, type: 'fan', tool: 'ph2', requires: s.id, pos: top ? [s.pos[0] + o, s.pos[1] + 0.014, s.pos[2] + o] : [s.pos[0] + o, s.pos[1] + o, s.pos[2] + (s.id.includes('front') ? 0.014 : -0.014)], axis: top ? [0, 1, 0] : [0, 0, s.id.includes('front') ? 1 : -1], label: 'Fan screw' });
+        const o = (k ? 1 : -1) * 0.0525;
+        const [x, y, z] = s.pos;
+        // top and rear fans are screwed on from outside, front fans from inside (their outside is behind the front panel)
+        const at: Pick<FastenerDef, 'pos' | 'axis'> = s.orient === 'fanTop' ? { pos: [x + o, h / 2, z + o], axis: [0, 1, 0] } : s.id.includes('front') ? { pos: [x + o, y + o, z - 0.0125], axis: [0, 0, -1] } : { pos: [x - 0.0525, y + o, -d / 2], axis: [0, 0, -1] };
+        out.push({ id: `fans-${s.id}-${k}`, type: 'fan', tool: 'ph2', requires: s.id, ...at, label: 'Fan screw' });
       }
     }
   }
