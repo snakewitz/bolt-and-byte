@@ -165,7 +165,7 @@ function signs(kit: ShopKit, p: ShopPens): void {
   });
   const dm = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.6 });
   ([[-1.14, 0], [-2.27, 1], [-3.4, 2], [2.27, 0], [3.4, 2]] as const).forEach(([x, i]) => {
-    const g = new THREE.PlaneGeometry(0.86, 0.143).rotateY(Math.PI).translate(x, 2.24, ROOM.maxZ + 0.045);
+    const g = new THREE.PlaneGeometry(0.86, 0.143).rotateY(Math.PI).translate(x, 1.24, ROOM.maxZ + 0.045);
     const uv = g.getAttribute('uv') as THREE.BufferAttribute;
     for (let k = 0; k < 4; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / 3);
     kit.add(g, dm, false);

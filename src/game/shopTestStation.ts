@@ -89,7 +89,7 @@ function soldering(p: ShopPens, wx: number, wz: number): Builder {
   const iron = new Builder(); // axis = y, tip down
   const coil: P3[] = [];
   for (let i = 0; i <= 90; i++) coil.push([Math.cos(i * 0.698) * (0.0125 + i * 0.00004), 0.012 + i * 0.00088, Math.sin(i * 0.698) * (0.0125 + i * 0.00004)]);
-  iron.tube(coil, 0.0012, steel(), 540, 5);
+  iron.tube(coil, 0.0012, steel(), 320, 4);
   iron.cyl(0.0034, 0.0034, 0.06, steel(), 0, 0.055, 0, 'y', 14);
   iron.cyl(0.0032, 0.0006, 0.014, swatch(0xc9b27a, 0.3, 0.8), 0, 0.018, 0, 'y', 12);
   iron.add(lathe([[0, 0.084], [0.013, 0.085], [0.014, 0.091], [0.0095, 0.096], [0.0088, 0.14], [0.0105, 0.175], [0.009, 0.196], [0.005, 0.202], [0.004, 0.225], [0, 0.226]], 22), blue, 0, 0, 0);
@@ -242,10 +242,10 @@ export function buildTestStation(kit: ShopKit, p: ShopPens, clear: THREE.Materia
   s.cyl(0.036, 0.04, 0.014, blk, -3.18, TOP + 0.0075, -3.4, 'y', 28);
   const neck = new THREE.CatmullRomCurve3([[-3.18, 0.94, -3.4], [-3.18, 1.2, -3.41], [-3.175, 1.4, -3.3], [-3.17, 1.43, -3.13], [-3.165, 1.34, -3.03]].map((v) => new THREE.Vector3(...(v as P3))));
   s.add(new THREE.TubeGeometry(neck, 60, 0.0205, 14), blk);
-  for (let i = 1; i < 46; i++) {
-    const at = neck.getPointAt(i / 46);
-    const t = neck.getTangentAt(i / 46);
-    s.add(new THREE.TorusGeometry(0.0212, 0.0024, 5, 16).rotateX(-Math.atan2(t.y, t.z)), blk, at.x, at.y, at.z);
+  for (let i = 1; i < 34; i++) {
+    const at = neck.getPointAt(i / 34);
+    const t = neck.getTangentAt(i / 34);
+    s.add(new THREE.TorusGeometry(0.0212, 0.003, 4, 14).rotateX(-Math.atan2(t.y, t.z)), blk, at.x, at.y, at.z);
   }
   s.add(lathe([[0.062, 0], [0.064, 0.003], [0.03, 0.05], [0.0225, 0.062], [0.02, 0.062], [0.027, 0.048], [0.06, 0.002], [0.062, 0]], 32), swatch(0x3a4049, 0.4, 0.2), -3.1645, 1.296, -3.01, -0.42);
   return g;

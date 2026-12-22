@@ -104,7 +104,11 @@ export function buildCounter(kit: ShopKit, p: ShopPens): THREE.Group {
   b.box(LEN, 0.84, 0.02, deep, CX, 0.535, Z + 0.322, 0);
   b.box(0.02, 0.84, 0.66, deep, X1 - 0.028, 0.535, Z, 0);
   const n = Math.round(LEN / 0.052);
-  for (let i = 0; i < n; i++) b.box(0.036, 0.8, 0.022, oak[(i * 7) % 3]!, X0 + 0.026 + i * (LEN / n), 0.545, Z + 0.34, 0.003);
+  for (let i = 0; i < n; i++) {
+    const x = X0 + 0.026 + i * (LEN / n);
+    // slats stop above and below the sign board
+    for (const [y0, y1] of Math.abs(x + 1.5) < 1.19 ? [[0.145, 0.33], [0.79, 0.945]] as const : [[0.145, 0.945]] as const) b.box(0.036, y1 - y0, 0.022, oak[(i * 7) % 3]!, x, (y0 + y1) / 2, Z + 0.34, 0.003);
+  }
   for (let i = 0; i < 12; i++) b.box(0.022, 0.8, 0.036, oak[(i * 5) % 3]!, X1 - 0.012, 0.545, Z - 0.29 + i * 0.0527, 0.003);
   b.box(LEN, 0.018, 0.03, metal, CX, 0.14, Z + 0.338, 0.002);
   b.box(LEN, 0.018, 0.03, metal, CX, 0.953, Z + 0.338, 0.002);
@@ -117,7 +121,7 @@ export function buildCounter(kit: ShopKit, p: ShopPens): THREE.Group {
   hit(b.build(true));
   // sign board on the slats
   const s = p.b;
-  s.box(2.44, 0.5, 0.022, swatch(0x1d1713, 0.5), -1.5, 0.56, Z + 0.362, 0.005);
+  s.box(2.44, 0.5, 0.04, swatch(0x1d1713, 0.5), -1.5, 0.56, Z + 0.353, 0.005);
   p.prints.face('service', 512, 100, (c, w, h) => {
     c.fillStyle = '#1d1713'; c.fillRect(0, 0, w, h); c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillStyle = '#ffb347'; font(c, 48, '900'); c.fillText('SERVICE & REPAIR', w / 2, 40); c.fillStyle = '#d5dde2'; font(c, 20); c.fillText('drop off your PC here', w / 2, 78);

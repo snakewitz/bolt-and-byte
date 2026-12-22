@@ -39,7 +39,10 @@ export function buildShop(): Shop {
   const { group, interactables } = kit;
   const { minX, maxX, height, counterZ } = ROOM;
   const W = maxX - minX;
-  const pens: ShopPens = { b: new Builder(), loose: new Builder(), prints: new PrintSheet() };
+  // workshop and sales floor are separate meshes, so the half behind the player is not drawn
+  const prints = new PrintSheet();
+  const pens: ShopPens = { b: new Builder(), loose: new Builder(), prints };
+  const salesPens: ShopPens = { b: new Builder(), loose: new Builder(), prints };
 
   const { windowMat, doorPivot, setClock } = buildShell(kit, pens);
 
@@ -73,15 +76,16 @@ export function buildShop(): Shop {
   mate.receiveShadow = true;
   group.add(mate);
 
-  interactables.push({ id: 'counter', name: 'Customer counter', object: buildCounter(kit, pens) });
+  interactables.push({ id: 'counter', name: 'Customer counter', object: buildCounter(kit, salesPens) });
   interactables.push({ id: 'door', name: 'Front door', object: doorPivot });
-  buildSalesFloor(kit, pens);
+  buildSalesFloor(kit, salesPens);
   buildWorkshop(kit, pens);
-  pens.prints.flush((g, m, cast) => kit.add(g, m, cast));
+  prints.flush((g, m, cast) => kit.add(g, m, cast));
   kit.flush();
+  salesPens.b.merge(salesPens.loose); // no small stuff there yet
   const loose = pens.loose.build();
   loose.castShadow = false;
-  group.add(pens.b.build(), loose);
+  group.add(pens.b.build(), salesPens.b.build(), loose);
 
   // Lights
   const hemi = new THREE.HemisphereLight(0xdfeaff, 0x8a7560, 1.0);

@@ -179,7 +179,7 @@ export function filledBin(p: ShopPens, o: { w: number; h: number; d: number; x: 
   const lip = h * 0.46;
   const lh = Math.min(lip * 0.72, 0.05);
   one.box(w * 0.72, lh + 0.004, 0.0016, swatch(0x2a2d33, 0.5), 0, lip * 0.5, d / 2 - 0.0015, 0, Math.atan2(0.006, lip));
-  p.b.merge(one, x, y, z, 0, ry);
+  p.loose.merge(one, x, y, z, 0, ry);
   const off = d / 2 + 0.0002;
   p.prints.face(`bin-${o.text}`, 112, Math.round((112 * lh) / (w * 0.7)), tag(o.text), w * 0.7, lh, x + Math.sin(ry) * off, y + lip * 0.5, z + Math.cos(ry) * off, { ry, rx: Math.atan2(0.006, lip) });
 }
@@ -190,7 +190,7 @@ const DRAWERS: [Content, string][] = [['leds', 'LED'], ['caps', '10 \u00b5F'], [
 
 /** Wall organizer: clear drawers above, two rails of open bins below. Center (x, y), back at z = zb, 1.5 x 0.75 x 0.2 m. */
 export function organizer(p: ShopPens, x: number, y: number, zb: number): THREE.BufferGeometry[] {
-  const { b } = p;
+  const b = p.loose;
   const clear: THREE.BufferGeometry[] = [];
   const frame = swatch(0x3a4049, 0.45, 0.4);
   const dark = swatch(0x1c1e22, 0.7);
@@ -223,7 +223,7 @@ export function organizer(p: ShopPens, x: number, y: number, zb: number): THREE.
       p.loose.merge(heapOf(kind, cw - 0.02, 0.07, 0.072, c + r * 11, 1.9, 10), cx, cy + 0.004, fz - 0.042);
       clear.push(new THREE.BoxGeometry(cw - 0.007, rh - 0.007, 0.003).translate(cx, cy + rh / 2, fz));
       const grip = swatch(0xdfe6ea, 0.3);
-      b.box(cw - 0.007, 0.004, 0.012, grip, cx, cy + 0.0055, fz + 0.004, 0.001);
+      b.box(cw - 0.007, 0.004, 0.012, grip, cx, cy + 0.0055, fz + 0.004, 0);
       for (const s of [-1, 1]) b.box(0.0025, rh - 0.007, 0.005, grip, cx + s * (cw / 2 - 0.0048), cy + rh / 2, fz + 0.001, 0);
       b.box(cw - 0.007, 0.0025, 0.005, grip, cx, cy + rh - 0.0048, fz + 0.001, 0);
       b.box(0.034, 0.005, 0.014, grip, cx, cy + 0.028, fz + 0.008, 0.0015);

@@ -140,9 +140,9 @@ export class PrintSheet {
 
 /** What the furniture builders draw into. */
 export interface ShopPens {
-  /** Everything opaque and small: one mesh for the whole shop half. */
+  /** Everything opaque and small: one mesh per half of the shop. */
   b: Builder;
-  /** Tiny loose contents of bins and drawers: a second mesh that casts no shadow. */
+  /** Small things (tools, bins and their contents): a second mesh that casts no shadow. */
   loose: Builder;
   prints: PrintSheet;
 }

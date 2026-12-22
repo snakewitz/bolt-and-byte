@@ -301,7 +301,7 @@ function ledge(p: ShopPens, b: Builder, X: number, Y: number, Z: number): void {
 
 /** All tools on the board. (x, y) = board center, z = its front face; `lx, ly, lz` = center of the ledge. */
 export function buildTools(p: ShopPens, x: number, y: number, z: number, lx: number, ly: number, lz: number): void {
-  const { b } = p;
+  const b = p.loose;
   // (dx, dy) = hanging point on the board, k = size of the tool (small, medium and large ones of the same pattern)
   const hang = (t: Builder, dx: number, dy: number, k = 1): Builder => b.raw(geoOf(t.build()).scale(k, k, k), x + dx, y + dy, z);
   hang(hammer(), -0.7, 0.43, 1.08);
