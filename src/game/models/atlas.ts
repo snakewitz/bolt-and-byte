@@ -14,8 +14,8 @@ export type LabelRect = { u0: number; v0: number; u1: number; v1: number };
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 
 const SIZE = 1024;
-/** Twice as tall as wide: every part and peripheral prints its labels into this one texture. */
-const TALL = 2048;
+/** Four times as tall as wide: every part and peripheral prints its labels into this one texture. */
+const TALL = 4096;
 const ORM = 256;
 const CELL = 8;
 
@@ -36,11 +36,11 @@ class Atlas {
     this.color.width = SIZE;
     this.color.height = TALL;
     this.orm.width = ORM;
-    this.orm.height = ORM * 2;
+    this.orm.height = (ORM * TALL) / SIZE;
     this.cg = this.color.getContext('2d')!;
     this.og = this.orm.getContext('2d')!;
     this.og.fillStyle = 'rgb(0,140,0)'; // labels: satin print
-    this.og.fillRect(0, 0, ORM, ORM * 2);
+    this.og.fillRect(0, 0, ORM, this.orm.height);
     this.map = new THREE.CanvasTexture(this.color);
     this.map.colorSpace = THREE.SRGBColorSpace;
     this.map.anisotropy = 8;
@@ -54,7 +54,10 @@ class Atlas {
     if (s) return s;
     const i = this.swatches.size;
     const cols = SIZE / CELL;
-    if (i >= cols * 8) throw new Error('Atlas is out of swatches');
+    if (i >= cols * 8) {
+      console.warn('Atlas is out of swatches'); // a wrong color is better than a crashed game
+      return this.swatches.values().next().value!;
+    }
     const x = (i % cols) * CELL;
     const y = Math.floor(i / cols) * CELL;
     this.cg.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
@@ -76,7 +79,11 @@ class Atlas {
       s.y += s.h + 4;
       s.x = s.h = 0;
     }
-    if (s.y + h > TALL) throw new Error('Atlas is out of label space');
+    if (s.y + h > TALL) {
+      console.warn('Atlas is out of label space'); // a blank label is better than a crashed game
+      const c = this.swatch(0xf2f2f2);
+      return { u0: c.u, u1: c.u, v0: c.v, v1: c.v };
+    }
     const g = this.cg;
     g.save();
     g.translate(s.x + 2, s.y + 2);

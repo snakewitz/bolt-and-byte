@@ -12,6 +12,7 @@ const tmp = new THREE.Color();
 
 /** Updates sun, sky, window and ambient light from the game clock. */
 export function applyDaylight(minutes: number, shop: Shop, scene: THREE.Scene): void {
+  shop.setClock(minutes);
   const d = daylight(minutes);
   shop.sun.intensity = 0.05 + 2.6 * d;
   shop.sun.color.copy(SUN_LOW).lerp(SUN_DAY, Math.min(1, d * 1.6));
