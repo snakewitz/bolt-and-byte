@@ -139,31 +139,3 @@ export function plugModel(type: PlugType, cable: number): Plug {
   boot(7, 22, 26);
   return { group: g, exit: 0.048 };
 }
-
-/** The cable as carried in the hands: a coil with a plug at each end. */
-export function cableCoil(type: PlugType, other: PlugType, color: number): THREE.Group {
-  const g = new THREE.Group();
-  const jacket = jacketOf(color);
-  for (let i = 0; i < 3; i++) add(g, geo('coil', () => new THREE.TorusGeometry(0.04, 0.0045, 8, 28).rotateX(Math.PI / 2)), jacket, 0, 0.005 + i * 0.008, 0);
-  for (const [t, side] of [[type, 1], [other, -1]] as const) {
-    const p = plugModel(t, color);
-    p.group.rotation.y = side === 1 ? 0 : Math.PI;
-    p.group.rotation.set(0, side === 1 ? -Math.PI / 2 : Math.PI / 2, 0);
-    p.group.position.set(side * 0.085, 0.012, 0);
-    p.group.scale.setScalar(0.8);
-    g.add(p.group);
-  }
-  g.position.y = -0.015;
-  const wrap = new THREE.Group();
-  wrap.add(g);
-  return wrap;
-}
-
-/** A USB stick (caps colored by content). */
-export function usbStick(color: number): THREE.Group {
-  const g = new THREE.Group();
-  add(g, bx(50, 9, 19), new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.1 }), -0.005, 0, 0);
-  add(g, bx(18, 4.2, 12), METAL, 0.029, 0, 0);
-  add(g, bx(16, 1.6, 9), BLUE, 0.03, 0, 0).position.y = -0.3 * MM;
-  return g;
-}
