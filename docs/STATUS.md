@@ -20,7 +20,9 @@
 - v0.18.0: visual quality pass, part 1. `gfx.ts` (studio reflections + GTAO contact shadows, off on Low quality), `geo.ts` (bevelled boxes), `surfaces.ts` (shared wood/metal/plastic materials), `tests/look.mjs` (full-quality screenshots). Real models for parcel, cables, USB sticks, PC tower, keyboard, mouse, monitor, workbench, lamp, power strip, cable bins, USB drawer, stock crate. Smoke runs on Low quality for speed.
 - v0.18.1: quality pass, part 2. Customers are real figures (`models/person.ts` + `models/person/`: one skinned mesh, fixed look per name, walk/idle/blink/talk animation); inline SVG icons (`ui/icons.ts`) replace the emojis; the customer dialog no longer covers the face.
 - v0.18.2: quality pass, part 3. New mainboards (`models/board*.ts`), graphics cards (`gpu*.ts`), RAM and CPUs, styled per brand and tier; fan motion blur is visible again (its material was cloned); GPU power sockets 23 mm apart so two plugs fit; AM5 CPUs are LGA. Known: on ITX boards SATA/CPU_FAN/M.2 screw positions overlap the RAM slots (`boardLayouts.ts`).
-- Quality pass queue: case/PSU/coolers/drives/screws, shop interior.
+- v0.18.3: quality pass, part 4. Sheet-metal cases with real cut-outs, removable side panel with hooks, drive cage, PSU, coolers, fans, drives, paste, Phillips screws (`models/case*.ts`, `psu.ts`, `coolers.ts`, `drives.ts`, `fans.ts`, `fasteners.ts`). Rear screws can be picked with the side panel on; cables are clamped inside the case; customer PCs carry real case fans (template field `fan`) instead of painted ones.
+- Known layout data issues: CPU fan plug sits inside tower cooler fins, SATA ports on the long side of drives, drive bay overlaps the PSU in the Core V1, PSU wider than the Node 202 case.
+- Quality pass queue: shop interior.
 - TODO: USB drawer polish, CPU/board close-ups.
 
 ## Done (P0 + P1)

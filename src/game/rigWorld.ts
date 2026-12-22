@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { ALL_ITEM_KINDS } from '../data/items';
-import { boardToCase, caseOf, slotsFor } from '../sim/machine/layout';
+import { boardToCase, caseOf, rearSlots, slotsFor } from '../sim/machine/layout';
 import { buildCaseDetail, disposeDetail } from './models/caseDetail';
 import { stickParts } from './models/items';
 import { buildKeyboard } from './models/keyboard';
 import { buildDeskPad, buildMouse } from './models/mouse';
-import { makeBlurMat } from './models/kit';
 import { SCREEN_Y, SCREEN_Z, buildMonitor } from './models/monitor';
 import { cableBinModel, cableShelf, drawerModel, pocketSticks } from './models/storage';
 import { PLUG_EXIT, plugParts } from './models/plugs';
@@ -68,9 +67,6 @@ export class RigWorld {
   private pendingTube: THREE.Mesh;
   private plugs = new Map<string, THREE.Mesh>();
   private rocker: THREE.Mesh | null = null;
-  private rotors: THREE.Object3D[] = [];
-  private fanSpeed = 0;
-  private fanBlur = makeBlurMat();
   private stick: THREE.Object3D | null = null;
   private stickKind = 'none';
   private stickT = 1;
@@ -419,7 +415,6 @@ export class RigWorld {
     disposeDetail(this.pcGroup);
     this.pcGroup.clear();
     this.rocker = null;
-    this.rotors = [];
     this.stick = null;
     this.stickKind = 'none';
     for (const [k, p] of [...this.plugs]) if (k.startsWith('w') || k === 'pending') { p.parent?.remove(p); this.plugs.delete(k); }
@@ -479,18 +474,10 @@ export class RigWorld {
     // rear: graphics card outputs
     const gpuSlot = slot('pcie-0');
     if (gpuSlot && state.build.mounts['pcie-0']) {
-      this.addPort('pc-hdmi-gpu', g, gpuSlot.pos[0], gpuSlot.pos[1] + 0.03, rear, '-z', 0.032);
+      this.addPort('pc-hdmi-gpu', g, gpuSlot.pos[0], (rearSlots(c).ys[0] ?? gpuSlot.pos[1] + 0.0258) + 0.0042, rear, '-z', 0.032);
     }
     const detail = buildCaseDetail({ c, mobo: !!state.build.mounts['mobo'], gpu: !!state.build.mounts['pcie-0'], psu: psu && hasPsu ? { pos: [psu.pos[0], psu.pos[1], psu.pos[2]], size: [psu.size[0], psu.size[1], psu.size[2]] } : null });
     g.add(detail);
-    this.rotors = (detail.userData['rotors'] as THREE.Object3D[] | undefined) ?? [];
-    for (const r of this.rotors) {
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.052, 28), this.fanBlur);
-      disc.position.copy(r.position);
-      disc.position.z += 0.0055;
-      disc.renderOrder = 5;
-      r.parent?.add(disc);
-    }
     void w;
     // cables that lost their port (part removed) are pulled out
     const avail = new Set([...this.ports.keys()]);
@@ -541,10 +528,6 @@ export class RigWorld {
     this.drawer.position.z = this.drawerT * 0.34;
     // pending cable only while a cable is in the hands
     if (this.pending && !this.heldCable()) this.pending = null;
-    // spin up quickly, coast down slowly; above ~8 rad/s the blades turn into a blur disc and only crawl visibly
-    this.fanSpeed += ((this.d.rig.on ? 28 : 0) - this.fanSpeed) * (1 - Math.exp(-(this.d.rig.on ? 1.5 : 0.7) * dt));
-    this.fanBlur.opacity = Math.min(0.8, Math.max(0, (this.fanSpeed - 8) / 14));
-    if (this.fanSpeed > 0.05) for (const r of this.rotors) r.rotation.z += Math.min(this.fanSpeed, 9) * dt;
     this.updateStick(dt);
     if (this.rocker) this.rocker.rotation.x = state.rig.psuSwitch ? 0.35 : -0.35;
     this.drawPending();

@@ -27,7 +27,7 @@ export function loupeAt(m: MachineState, parts: Parts, target: LoupeTarget): str
   if (p.side === 'src' && !m.cables[p.id]) {
     if (p.type === 'eps8') return FAULTS['eps-missing'].sign;
     if (p.type === 'atx24') return FAULTS['atx24-missing'].sign;
-    if (p.type === 'fan') return FAULTS['cpu-fan-unplugged'].sign;
+    if (p.id === 'cooler:fan') return FAULTS['cpu-fan-unplugged'].sign;
     if (p.type === 'sata-data') return FAULTS['sata-data-missing'].sign;
     if (p.type === 'pcie8' || p.type === 'pcie6' || p.type === 'hpwr') return FAULTS['pcie-missing'].sign;
   }

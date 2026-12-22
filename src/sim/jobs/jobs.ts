@@ -8,7 +8,7 @@ import { autoCable, plug, unplug } from '../machine/ports';
 import { setTied } from '../machine/tidy';
 import { bootDriveOf, okSw, softwareHealthy } from '../software/software';
 import type { MachineState } from '../machine/types';
-import type { PartInstance } from '../parts/types';
+import type { CaseDef, PartInstance } from '../parts/types';
 
 export interface Template {
   id: string;
@@ -22,12 +22,14 @@ export interface Template {
   gpu: string;
   psu: string;
   storage: { slot: string; id: string };
+  /** Case fan model, mounted in the first front and rear position the case offers. */
+  fan: string;
 }
 
 export const TEMPLATES: Template[] = [
-  { id: 'office', label: 'Office tower', tier: 1, caseId: 'case-coolermaster-q300l', mobo: 'mb-asus-prime-b450m-a', cpu: 'cpu-amd-ryzen-5-3600', cooler: 'cooler-amd-wraith-stealth', ram: ['ram-corsair-vengeance-lpx-8-3200'], gpu: 'gpu-asus-phoenix-gtx-1650', psu: 'psu-corsair-cv450', storage: { slot: 'bay25-0', id: 'sto-crucial-mx500-500' } },
-  { id: 'gamer', label: 'Gaming PC', tier: 2, caseId: 'case-nzxt-h510', mobo: 'mb-gigabyte-b550-aorus-elite', cpu: 'cpu-amd-ryzen-5-5600', cooler: 'cooler-coolermaster-hyper-212', ram: ['ram-kingston-fury-beast-16-3200', 'ram-kingston-fury-beast-16-3200'], gpu: 'gpu-asus-dual-rtx-3060', psu: 'psu-corsair-rm750x', storage: { slot: 'm2-0', id: 'sto-samsung-970-evo-plus-1tb' } },
-  { id: 'intel', label: 'Intel gaming PC', tier: 3, caseId: 'case-corsair-4000d-airflow', mobo: 'mb-msi-pro-z690-a-wifi', cpu: 'cpu-intel-core-i5-12600k', cooler: 'cooler-coolermaster-hyper-212', ram: ['ram-corsair-vengeance-ddr5-16-5600', 'ram-corsair-vengeance-ddr5-16-5600'], gpu: 'gpu-sapphire-pulse-rx-7800-xt', psu: 'psu-corsair-rm750x', storage: { slot: 'm2-0', id: 'sto-wd-blue-sn570-500' } },
+  { id: 'office', label: 'Office tower', tier: 1, caseId: 'case-coolermaster-q300l', mobo: 'mb-asus-prime-b450m-a', cpu: 'cpu-amd-ryzen-5-3600', cooler: 'cooler-amd-wraith-stealth', ram: ['ram-corsair-vengeance-lpx-8-3200'], gpu: 'gpu-asus-phoenix-gtx-1650', psu: 'psu-corsair-cv450', storage: { slot: 'bay25-0', id: 'sto-crucial-mx500-500' }, fan: 'fan-arctic-p12' },
+  { id: 'gamer', label: 'Gaming PC', tier: 2, caseId: 'case-nzxt-h510', mobo: 'mb-gigabyte-b550-aorus-elite', cpu: 'cpu-amd-ryzen-5-5600', cooler: 'cooler-coolermaster-hyper-212', ram: ['ram-kingston-fury-beast-16-3200', 'ram-kingston-fury-beast-16-3200'], gpu: 'gpu-asus-dual-rtx-3060', psu: 'psu-corsair-rm750x', storage: { slot: 'm2-0', id: 'sto-samsung-970-evo-plus-1tb' }, fan: 'fan-coolermaster-sickleflow-120' },
+  { id: 'intel', label: 'Intel gaming PC', tier: 3, caseId: 'case-corsair-4000d-airflow', mobo: 'mb-msi-pro-z690-a-wifi', cpu: 'cpu-intel-core-i5-12600k', cooler: 'cooler-coolermaster-hyper-212', ram: ['ram-corsair-vengeance-ddr5-16-5600', 'ram-corsair-vengeance-ddr5-16-5600'], gpu: 'gpu-sapphire-pulse-rx-7800-xt', psu: 'psu-corsair-rm750x', storage: { slot: 'm2-0', id: 'sto-wd-blue-sn570-500' }, fan: 'fan-corsair-ll120' },
 ];
 
 /** One price, negotiated with the customer. (Old saves stored diagnosis + labor + parts; quoteTotal still reads those.) */
@@ -94,6 +96,8 @@ export function buildCustomerPc(tpl: Template, nextUid: () => string, parts: Rec
   tpl.ram.forEach((r, i) => put(`dimm-${i}`, r));
   put('pcie-0', tpl.gpu);
   put(tpl.storage.slot, tpl.storage.id);
+  const mounts: readonly string[] = (getPart(tpl.caseId) as CaseDef).fanMounts;
+  for (const pos of ['front-0', 'rear-0']) if (mounts.includes(pos)) put(`fan-${pos}`, tpl.fan);
   parts[m.mounts[tpl.storage.slot]!]!.sw = okSw();
   if (m.paste === null) m.paste = 0.9;
   for (const f of fastenersFor(m, parts)) if (f.type !== 'standoff' && (!f.requires || m.mounts[f.requires])) setFastener(m, f.id, true);
