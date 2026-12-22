@@ -1,4 +1,5 @@
 /** HTML renderers for the PartPort storefront (Amazon-style). Pure string builders: no DOM access. */
+import { icon } from './icons';
 import { CATEGORY_LABELS, getPart } from '../data/parts';
 import type { Category } from '../sim/parts/types';
 import { reviewsOf, specsOf, type Filters, type ProductRow, type SortKey } from '../sim/market/storefront';
@@ -28,7 +29,6 @@ export interface SellRow { uid: string; name: string; value: number; note: strin
 
 export const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 export const CATS = Object.entries(CATEGORY_LABELS) as [Category, string][];
-const SUPPLY_ICON: Record<string, string> = { 'electric-driver': '\u{1FA9B}', 'esd-mat': '\u{1F7E9}', signage: '\u{1F4A1}', 'waiting-area': '\u{1F6CB}\uFE0F', 'tool-wall': '\u{1F9F0}', 'ties-pack': '\u{1F517}', 'battery-pack': '\u{1F50B}', 'screw-pack': '\u{1F529}' };
 
 export const stars = (r: number): string => `<span class="pp-stars" style="--r:${r}" title="${r} out of 5"></span>`;
 export const price = (p: number): string => `<span class="pp-price"><sup>$</sup>${p}</span>`;
@@ -123,6 +123,6 @@ export function sell(list: SellRow[], atComputer: boolean): string {
 }
 
 export function supplies(list: SupplyRow[], atComputer: boolean): string {
-  const cards = list.map((s) => `<div class="pp-card nocursor"><div class="pp-emoji">${SUPPLY_ICON[s.id] ?? '\u{1F4E6}'}</div><div class="pp-title">${esc(s.name)}</div><div class="pp-small">${esc(s.desc)}</div><div>${price(s.price)}</div><div class="pp-small">${s.kind === 'tool' ? 'Tool' : s.kind === 'upgrade' ? 'Shop upgrade' : 'Supplies'} \u00b7 needs shop level ${s.level}</div>${s.owned ? '<div class="pp-ok">Owned</div>' : `<button class="pp-btn" data-supply="${esc(s.id)}"${atComputer ? '' : ' disabled'}>Buy now</button>`}</div>`).join('');
+  const cards = list.map((s) => `<div class="pp-card nocursor"><div class="pp-emoji">${icon(s.id)}</div><div class="pp-title">${esc(s.name)}</div><div class="pp-small">${esc(s.desc)}</div><div>${price(s.price)}</div><div class="pp-small">${s.kind === 'tool' ? 'Tool' : s.kind === 'upgrade' ? 'Shop upgrade' : 'Supplies'} \u00b7 needs shop level ${s.level}</div>${s.owned ? '<div class="pp-ok">Owned</div>' : `<button class="pp-btn" data-supply="${esc(s.id)}"${atComputer ? '' : ' disabled'}>Buy now</button>`}</div>`).join('');
   return `<div class="pp-main"><section class="pp-box"><h2>Workshop &amp; Supplies</h2><div class="pp-grid">${cards}</div></section></div>`;
 }

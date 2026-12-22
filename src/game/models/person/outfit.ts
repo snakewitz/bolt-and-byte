@@ -35,7 +35,7 @@ export function buildTop(s: Sculpt, l: Look): void {
   const uv = (u: number, _v: number, p: THREE.Vector3): [number, number] => [u, (p.y - 0.86) / 0.65];
   const cell = l.top === 'shirt' ? l.fabric : 'cloth';
   if (l.top === 'jacket') {
-    const tee = torso({ ...l, top: 'tee' });
+    const tee = torso({ ...l, top: 'tee' }, -0.005);
     s.add({ nu: 48, nv: 40, closed: true, color: l.accent, uv, bind: torsoBind, at: tee });
     collarRing(s, l, tint(l.accent, -0.05).getHex(), 0.005);
     // open front: the shell runs around the back from one zip edge to the other and folds inward there
@@ -183,7 +183,7 @@ function shirtFront(s: Sculpt, l: Look): void {
     at: (u, v, out) => { out.copy(on(lift, angleFor(lift, 0.078 + (u - 0.5) * 0.078, 1.25), mix(1.2 - 0.012 * (1 - Math.abs(u * 2 - 1)), 1.29, v), Math.min(u, 1 - u, v, 1 - v) < 0.01 ? -0.002 : 0)); },
   });
   // folded collar: stands up at the neck, falls outside, with two points in front
-  const w = (l.fem ? 0.06 : 0.068) + l.build * 0.012;
+  const w = (l.fem ? 0.068 : 0.074) + l.build * 0.012;
   s.add({
     nu: 56, nv: 14, both: true, cell: l.fabric === 'plaid' ? 'plaid' : 'cloth', uv: (u, v) => [u, v * 0.14], bind: (p) => [B.chest, B.neck, 0.3 * smooth(1.48, 1.53, p.y)], color: (_u, v, _p, c) => c.copy(main).multiplyScalar(v > 0.95 ? 0.8 : 1),
     at: (u, v, out) => {
@@ -195,7 +195,13 @@ function shirtFront(s: Sculpt, l: Look): void {
       const down = v < 0.4 ? 0 : (v - 0.4) / 0.6;
       const fall = mix(0.042, 0.068, point);
       const r = w + 0.004 * up + down * mix(0.026, 0.016, front);
-      out.set(Math.sin(a) * r + spow(Math.sin(a), 1) * point * down * 0.05, 1.468 - 0.026 * c - 0.012 * front + 0.034 * up - fall * down, -0.012 + c * (r * (c > 0 ? 0.92 : 1.02)) + point * down * 0.012);
+      out.set(Math.sin(a) * r + Math.sin(a) * point * down * 0.05, 1.472 - 0.026 * c - 0.012 * front + 0.034 * up - fall * down, -0.012 + c * (r * (c > 0 ? 0.92 : 1.02)) + point * down * 0.012);
+      // the fold lies on the shirt, never inside it
+      if (down > 0 && out.y < 1.475) {
+        const q = on(lift, Math.atan2(out.x, out.z + 0.01), out.y, 0.004);
+        const k = Math.hypot(q.x, q.z + 0.01) / Math.hypot(out.x, out.z + 0.01);
+        if (k > 1) out.set(out.x * k, out.y, (out.z + 0.01) * k - 0.01);
+      }
     },
   });
 }
@@ -217,7 +223,7 @@ function bag(s: Sculpt, l: Look): void {
         const nrm = v3(out.x * 0.8, 0.25 * smooth(1.35, 1.46, out.y), out.z).normalize();
         side.crossVectors(t, nrm).normalize();
         const a = u * Math.PI * 2;
-        out.addScaledVector(side, Math.cos(a) * half).addScaledVector(nrm, 0.002 + Math.sin(a) * 0.003);
+        out.addScaledVector(side, Math.cos(a) * half).addScaledVector(nrm, 0.0055 + Math.sin(a) * 0.004);
       },
     });
   };

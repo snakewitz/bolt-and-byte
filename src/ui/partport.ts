@@ -1,3 +1,4 @@
+import { icon } from './icons';
 import { NO_FILTERS, applyFilters, type Filters, type ProductRow, type SortKey } from '../sim/market/storefront';
 import { CATS, cart, esc, home, list, orders, product, sell, sidebar, supplies, type OfferRow, type OrderRow, type SellRow, type SupplyRow } from './partportPages';
 import type { Category } from '../sim/parts/types';
@@ -44,7 +45,7 @@ export class PartPortStore {
     this.el.hidden = true;
     this.el.innerHTML = `<header class="pp-head"><div class="pp-logo" data-go="home">Part<b>Port</b></div>
       <form class="pp-search"><select class="pp-dept"><option value="all">All</option>${CATS.map(([c, l]) => `<option value="${c}">${esc(l)}</option>`).join('')}</select><input type="text" placeholder="Search PartPort" autocomplete="off"><button type="submit">Search</button></form>
-      <div class="pp-acct"><span class="pp-balance"></span><span data-go="orders">Returns<br><b>&amp; Orders</b></span><span data-go="cart" class="pp-cart">\u{1F6D2} <b class="pp-count">0</b></span><button class="pp-x" data-close>Leave computer (Esc)</button></div></header>
+      <div class="pp-acct"><span class="pp-balance"></span><span data-go="orders">Returns<br><b>&amp; Orders</b></span><span data-go="cart" class="pp-cart">${icon('cart')} <b class="pp-count">0</b></span><button class="pp-x" data-close>Leave computer (Esc)</button></div></header>
       <nav class="pp-nav"><span data-go="list" data-cat="all">\u2630 All</span><span data-go="home">Today's Deals</span>${CATS.map(([c, l]) => `<span data-go="list" data-cat="${c}">${esc(l)}</span>`).join('')}<span data-go="list" data-used>Used &amp; refurbished</span><span data-go="supplies">Workshop &amp; Supplies</span><span data-go="sell">Sell your parts</span></nav>
       <div class="pp-flash" hidden></div><div class="pp-body"></div>`;
     root.appendChild(this.el);

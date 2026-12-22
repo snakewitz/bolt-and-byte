@@ -1,4 +1,5 @@
 import { TOOLS } from '../data/tools';
+import { icon } from './icons';
 
 /** Tool hotbar (1-9 / mouse wheel). */
 export class Hotbar {
@@ -12,7 +13,7 @@ export class Hotbar {
       const s = document.createElement('div');
       s.className = 'slot';
       s.title = t.name;
-      s.innerHTML = `<span class="num">${i + 1}</span><span class="icon">${t.icon}</span>`;
+      s.innerHTML = `<span class="num">${i + 1}</span><span class="icon">${icon(t.icon)}</span>`;
       s.addEventListener('mousedown', (e) => {
         e.stopPropagation();
         this.select(i);

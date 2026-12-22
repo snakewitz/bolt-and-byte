@@ -34,7 +34,7 @@ function gait(phase: number): void {
   const k = (t - STANCE) / (1 - STANCE);
   const e = smooth(0, 1, k);
   foot.z = mix(z, foot.z, e);
-  foot.y = mix(y, foot.y, e) + 0.05 * Math.sin(k * Math.PI) ** 2;
+  foot.y = mix(y, foot.y, e) + 0.028 * Math.sin(k * Math.PI) ** 2;
   foot.pitch = mix(pitch, foot.pitch, smooth(0.05, 0.75, k));
 }
 
@@ -106,7 +106,7 @@ export class PersonAnim {
       const sw = c * sg; // leg i forward -> arm back
       const k = i ? g : g * 0.25;
       const out = sg * (0.1 + this.build * 0.07 + 0.004 * breath);
-      b[B.arm + o]!.rotation.set(0.4 * w * sw + 0.03 * idle * (1 + sg * Math.sin(t * 0.7) * 0.4) - k * (0.45 + 0.05 * beat), sg * k * -0.1, out + sg * k * 0.08);
+      b[B.arm + o]!.rotation.set(0.31 * w * sw + 0.03 * idle * (1 + sg * Math.sin(t * 0.7) * 0.4) - k * (0.45 + 0.05 * beat), sg * k * -0.1, out + sg * k * 0.08);
       b[B.fore + o]!.rotation.set(-0.2 - w * (0.16 + 0.2 * Math.max(0, -sw)) - k * (1.25 + 0.16 * beat), sg * k * 0.55, -sg * 0.04);
       b[B.hand + o]!.rotation.set(-k * 0.15 * beat, 0, -sg * 0.05 - sg * k * 0.25);
     }

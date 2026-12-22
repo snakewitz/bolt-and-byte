@@ -1,3 +1,8 @@
+import { icon } from './icons';
+
+/** Symbols the game code puts in front of a prompt line -> drawn icons. */
+const LINE_ICON: Record<string, string> = { '\u{1F50D}': 'loupe', '\u{1F4DF}': 'multimeter', '\u26A0': 'warn' };
+
 const keyChips = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\[([^\]]+)\]/g, '<kbd>$1</kbd>');
 
 /** DOM HUD: crosshair, interaction prompt, toasts, status (money/clock), carry + mode hints. */
@@ -87,7 +92,9 @@ export class Hud {
     this.prompt.appendChild(title);
     for (const a of actions) {
       const line = document.createElement('div');
-      line.textContent = a;
+      const sym = Object.keys(LINE_ICON).find((k) => a.startsWith(k));
+      line.textContent = sym ? a.slice(sym.length) : a;
+      if (sym) line.insertAdjacentHTML('afterbegin', icon(LINE_ICON[sym]!));
       this.prompt.appendChild(line);
     }
     this.prompt.hidden = false;

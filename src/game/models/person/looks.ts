@@ -1,3 +1,5 @@
+import { Color } from 'three';
+
 /** How a customer looks. Derived only from name and colour, so the same person always looks the same. */
 export type HairStyle = 'crop' | 'side' | 'quiff' | 'curly' | 'bob' | 'long' | 'ponytail' | 'bun' | 'balding';
 export type Top = 'tee' | 'hoodie' | 'shirt' | 'jacket';
@@ -33,7 +35,7 @@ export interface Look {
 }
 
 type Fixed = Omit<Look, 'color'>;
-const SKIN = [0xf0c6a4, 0xe3b18a, 0xd09a70, 0xb57f55, 0x8a5a3a, 0x6b432b];
+const SKIN = [0xe9b48e, 0xdca278, 0xd09a70, 0xb57f55, 0x8a5a3a, 0x6b432b];
 const HAIR = [0x2a1c14, 0x4a2f1d, 0x7a4e2b, 0xb98a4e, 0x16130f, 0x8c3f1f, 0x8d8a86];
 const JEANS = 0x3b5378;
 const DARK = 0x2b2f3a;
@@ -63,9 +65,17 @@ function hash(s: string): number {
   return h >>> 0;
 }
 
+/** Dyed fabric instead of a pure screen colour. */
+function fabric(color: number): number {
+  const hsl = { h: 0, s: 0, l: 0 };
+  const c = new Color(color);
+  c.getHSL(hsl);
+  return c.setHSL(hsl.h, hsl.s * 0.62, hsl.l * 0.8).getHex();
+}
+
 export function lookOf(c: { name: string; color: number }): Look {
   const known = PEOPLE[c.name];
-  if (known) return { ...base, ...known, color: c.color };
+  if (known) return { ...base, ...known, color: fabric(c.color) };
   // Unknown name: mix a new person from the name
   let h = hash(c.name);
   const pick = <T>(a: readonly T[]): T => {
@@ -73,5 +83,5 @@ export function lookOf(c: { name: string; color: number }): Look {
     return a[h % a.length]!;
   };
   const src = PEOPLE[pick(Object.keys(PEOPLE))]!;
-  return { ...base, ...src, skin: pick(SKIN), hair: pick(HAIR), build: pick([0.1, 0.3, 0.5, 0.8]), top: pick(['tee', 'hoodie', 'shirt', 'jacket']), color: c.color };
+  return { ...base, ...src, skin: pick(SKIN), hair: pick(HAIR), build: pick([0.1, 0.3, 0.5, 0.8]), top: pick(['tee', 'hoodie', 'shirt', 'jacket']), color: fabric(c.color) };
 }

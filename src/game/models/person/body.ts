@@ -33,10 +33,10 @@ export function torso(l: Look, pad = 0): PointFn {
     r(1.16, 0.168 - f * 0.018, 0.114 + f * 0.004, 0.108),
     r(1.27, 0.182 - f * 0.018, 0.12 + f * 0.017, 0.116),
     top(1.35, sh - 0.002 + m * 0.01, 0.112 + f * 0.006 + m * 0.02, 0.114 + m * 0.012),
-    top(1.415, sh - 0.012, 0.088, 0.102 + m * 0.006),
-    top(1.45, sh * 0.72, 0.064, 0.09),
-    top(1.474, sh * 0.5, 0.05, 0.081),
-    top(1.49, 0.064 + m * 0.008, 0.043, 0.071),
+    top(1.41, sh + 0.006, 0.09, 0.102 + m * 0.006),
+    top(1.443, sh * 0.8, 0.07, 0.09),
+    top(1.468, sh * 0.55, 0.055, 0.08),
+    top(1.482, 0.069 + m * 0.01, 0.047, 0.074),
   ], 2.35);
   return (u, v, out) => {
     surf(u, v, out);
@@ -45,6 +45,7 @@ export function torso(l: Look, pad = 0): PointFn {
     const k = 0.0035 * gauss(out.y - (gather ? 0.96 : 1.02), 0.07) * Math.sin(a * 5 + out.y * 60) + 0.0025 * gauss(out.y - 1.24, 0.06) * gauss(Math.abs(a) - 1.1, 0.4) * Math.sin(out.y * 130 + a * 6);
     out.x += Math.sin(a) * k;
     out.z += Math.cos(a) * k;
+    out.y -= 0.034 * smooth(1.43, 1.48, out.y) * smooth(-0.1, 1, Math.cos(a)); // the neckline dips in front
   };
 }
 
@@ -76,7 +77,7 @@ export function buildArms(s: Sculpt, l: Look): void {
     // bare arm (hidden under long sleeves except the wrist)
     s.add({
       nu: 18, nv: 30, closed: true, cell: 'skin', color: l.skin, bind: armBind,
-      at: loft([ring(x, -0.004, 0.852, 0.02 * m, 0.026 * m), ring(x, -0.003, 0.88, 0.021 * m, 0.027 * m), ring(x, -0.004, 0.97, 0.03 * m, 0.033 * m), ring(x, -0.007, 1.05, 0.038 * m, 0.038 * m), ring(x, -0.01, 1.125, 0.036 * m, 0.037 * m), ring(x, -0.006, 1.24, 0.043 * m, 0.047 * m), ring(x, -0.006, 1.36, 0.046 * m, 0.05 * m)], 2.05),
+      at: loft([ring(x, -0.004, 0.852, 0.02 * m, 0.026 * m), ring(x, -0.003, 0.88, 0.021 * m, 0.027 * m), ...(long ? [ring(x, -0.004, 0.94, 0.021 * m)] : [ring(x, -0.004, 0.97, 0.03 * m, 0.033 * m), ring(x, -0.007, 1.05, 0.038 * m, 0.038 * m), ring(x, -0.01, 1.125, 0.036 * m, 0.037 * m), ring(x, -0.006, 1.24, 0.043 * m, 0.047 * m), ring(x, -0.006, 1.3, 0.036 * m)])], 2.05),
     });
     const end = long ? 0.875 : 1.22;
     const w = (r: number): number => r * m + pad;
@@ -85,10 +86,10 @@ export function buildArms(s: Sculpt, l: Look): void {
       ring(x, -0.004, end, w(long ? 0.029 : 0.05), w(long ? 0.031 : 0.055)),
       ring(x, -0.004, end + 0.03, w(long ? 0.03 : 0.05), w(long ? 0.034 : 0.055)),
       ...(long ? [ring(x, -0.006, 0.98, w(0.037), w(0.041)), ring(x, -0.01, 1.125, w(0.041), w(0.043)), ring(x, -0.007, 1.24, w(0.046), w(0.051))] : []),
-      ring(x - 0.004, -0.007, 1.35, w(0.053), w(0.06)),
-      ring(x - 0.01, -0.007, 1.41, w(0.05), w(0.058)),
-      ring(x - 0.02, -0.007, 1.442, w(0.034), w(0.043)),
-      ring(x - 0.03, -0.007, 1.456, 0.001),
+      ring(x - 0.006, -0.007, 1.34, w(0.05), w(0.057)),
+      ring(x - 0.014, -0.007, 1.395, w(0.044), w(0.052)),
+      ring(x - 0.026, -0.007, 1.425, w(0.031), w(0.04)),
+      ring(x - 0.036, -0.007, 1.44, 0.001),
     ], 2.1);
     s.add({
       nu: 24, nv: long ? 60 : 30, closed: true, cell: l.top === 'shirt' ? l.fabric : 'cloth', bind: armBind, uv: (u, _v, p) => [u * 0.5, (p.y - 0.86) / 0.62], color: (_u, _v, _p, c) => c.copy(sleeve),
@@ -210,6 +211,6 @@ export function buildNeck(s: Sculpt, l: Look): void {
   const fold = tint(l.skin, -0.03);
   s.add({
     nu: 26, nv: 16, closed: true, cell: 'skin', bind: (p) => (p.y < 1.52 ? [B.chest, B.neck, smooth(1.45, 1.51, p.y)] : [B.neck, B.head, smooth(1.52, 1.6, p.y)]), color: (_u, _v, p, c) => c.set(l.skin).lerp(fold, smooth(1.5, 1.55, p.y)),
-    at: loft([ring(0, 0, 1.4, 0.1, 0.07, 0.09), ring(0, -0.008, 1.45, w + 0.022, w + 0.004, w + 0.016), ring(0, -0.012, 1.49, w + 0.002, w - 0.002), ring(0, -0.01, 1.54, w - 0.002, w), ring(0, -0.004, 1.62, w - 0.004, w)], 2.1),
+    at: loft([ring(0, 0, 1.4, 0.07, 0.05, 0.06), ring(0, -0.008, 1.45, w + 0.008, w - 0.002, w + 0.003), ring(0, -0.012, 1.49, w + 0.002, w - 0.002), ring(0, -0.01, 1.54, w - 0.002, w), ring(0, -0.004, 1.62, w - 0.004, w)], 2.1),
   });
 }

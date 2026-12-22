@@ -70,11 +70,11 @@ function drawColor(cell: Cell, g: Ctx): void {
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, S, S);
   }
-  if (cell === 'cloth' || cell === 'rib') noise(g, 205, 255, 3000, 3, 3, 0.4);
+  if (cell === 'cloth' || cell === 'rib') noise(g, 150, 255, 14000, 1.2, 1.2, 0.09);
   else if (cell === 'denim') {
     g.fillStyle = '#e4e4e4';
     g.fillRect(0, 0, S, S);
-    noise(g, 140, 255, 5200, 2, 7, 0.32);
+    noise(g, 90, 255, 12000, 1, 3.5, 0.11);
   } else if (cell === 'plaid') {
     for (let i = 0; i < 8; i++) {
       g.fillStyle = 'rgba(20,22,30,.42)';
@@ -134,7 +134,7 @@ function drawBump(cell: Cell, g: Ctx): void {
     }
   } else if (cell === 'hair') strands(g, 20, 230);
   else if (cell === 'leather') noise(g, 80, 176, 1600, 4, 4, 0.3);
-  else if (cell === 'cloth' || cell === 'plaid' || cell === 'stripe' || cell === 'denim') noise(g, 90, 166, 5000, 2, 2, 0.25);
+  else if (cell === 'cloth' || cell === 'plaid' || cell === 'stripe' || cell === 'denim') noise(g, 90, 166, 9000, 1.2, 1.2, 0.09);
 }
 
 function sheet(draw: (cell: Cell, g: Ctx) => void, srgb: boolean): THREE.CanvasTexture {

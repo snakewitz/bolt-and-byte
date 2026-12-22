@@ -94,7 +94,7 @@ export function buildHead(s: Sculpt, h: HeadShape, l: Look): void {
       const y = (p.y - HEAD.chin) / HEAD.h;
       const front = smooth(0, 0.2, (p.z - HEAD.z) / HEAD.h);
       const ax = Math.abs(x);
-      const blush = 0.45 * gauss(ax - 0.19, 0.06) * gauss(y - 0.33, 0.055) + 0.35 * gauss(x, 0.045) * gauss(y - 0.34, 0.03);
+      const blush = 0.45 * gauss(ax - 0.19, 0.06) * gauss(y - 0.33, 0.055) + 0.18 * gauss(x, 0.045) * gauss(y - 0.34, 0.03);
       c.copy(skin).lerp(red, blush * front);
       if (shade) {
         const jawline = smooth(0.34, 0.2, y - ax * 0.35) * front * (1 - 0.8 * gauss(x, 0.05) * gauss(y - 0.2, 0.02));
@@ -146,10 +146,10 @@ function eyes(s: Sculpt, h: HeadShape, l: Look): void {
   const lidSkin = tint(l.skin, -0.035, 0.03);
   s.sides(() => {
     s.ball(c, r, r, r, { seg: 20, cell: 'eye', bind: B.eyes, color: 0xf6f2ec });
-    cap(r * 1.012, 0.53, 0.2, (t, k) => k.copy(rim).lerp(iris, smooth(0, 0.45, t)));
-    cap(r * 1.02, 0.25, 0, (_t, k) => k.set(0x0a0808));
+    cap(r * 1.012, 0.64, 0.24, (t, k) => k.copy(rim).lerp(iris, smooth(0, 0.45, t)));
+    cap(r * 1.02, 0.3, 0, (_t, k) => k.set(0x0a0808));
     cap(r * 1.045, 0.085, 0, (_t, k) => k.set(0xffffff), 0.16, 0.2);
-    const top = l.fem ? 0.62 : 0.52;
+    const top = l.fem ? 0.54 : 0.43;
     lid(top, 2.7, r * 1.09, B.lids, lidSkin, 9);
     lid(-2.4, -0.5, r * 1.07, B.head, lidSkin, 8);
     lid(top - (l.fem ? 0.13 : 0.08), top + 0.03, r * (l.fem ? 1.15 : 1.115), B.lids, lash, 1);
@@ -177,7 +177,7 @@ function brow(s: Sculpt, h: HeadShape, l: Look): void {
 function mouth(s: Sculpt, h: HeadShape, l: Look): void {
   const W = l.fem ? 0.098 : 0.106;
   const Y = 0.2;
-  const line = (u: number): number => Y + 0.022 * (u * 2 - 1) ** 2 - 0.004 * gauss(u - 0.5, 0.08);
+  const line = (u: number): number => Y + 0.034 * (u * 2 - 1) ** 2 - 0.004 * gauss(u - 0.5, 0.08);
   const lip = tint(l.skin, -0.11, 0.08).lerp(new THREE.Color(0xb84a48), l.fem ? 0.5 : 0.22);
   const fade = new THREE.Color(l.skin);
   const strip = (lo: number, hi: number, puff: number, jaw: boolean): void =>

@@ -1,3 +1,4 @@
+import { icon } from './icons';
 import { getPart } from '../data/parts';
 import type { BootResult, Rig } from '../sim/boot/boot';
 import type { MachineState } from '../sim/machine/types';
@@ -28,13 +29,13 @@ export interface MonitorCtx {
 
 type App = 'tasks' | 'devices' | 'disk' | 'bench' | 'net' | 'sec' | 'stress';
 const APPS: { id: App; icon: string; name: string }[] = [
-  { id: 'tasks', icon: '\u{1F4CA}', name: 'Task manager' },
-  { id: 'devices', icon: '\u{1F9E9}', name: 'Devices' },
-  { id: 'disk', icon: '\u{1F4BE}', name: 'Disk health' },
-  { id: 'bench', icon: '\u{1F3C1}', name: 'Benchmark' },
-  { id: 'net', icon: '\u{1F310}', name: 'Network' },
-  { id: 'sec', icon: '\u{1F6E1}', name: 'Security' },
-  { id: 'stress', icon: '\u{1F525}', name: 'Stress test' },
+  { id: 'tasks', icon: 'app-tasks', name: 'Task manager' },
+  { id: 'devices', icon: 'app-devices', name: 'Devices' },
+  { id: 'disk', icon: 'app-disk', name: 'Disk health' },
+  { id: 'bench', icon: 'app-bench', name: 'Benchmark' },
+  { id: 'net', icon: 'app-net', name: 'Network' },
+  { id: 'sec', icon: 'app-sec', name: 'Security' },
+  { id: 'stress', icon: 'app-stress', name: 'Stress test' },
 ];
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -170,7 +171,7 @@ export class MonitorApp {
     const low = sw && !sw.drivers.gpu;
     const bar = `<div class="mon-bar">Bolt OS \u00b7 CPU ${s.res!.cpuTempC}\u00b0C \u00b7 ${s.res!.powerW} W${low ? ' \u00b7 640x480 (basic display)' : ''}${warn ? ' \u00b7 <span class="warn">POST warning (see BIOS)</span>' : ''}</div>`;
     if (!s.rig.mouse) return `<div class="mon-os${low ? ' low' : ''}">${bar}<div class="mon-desk"><div class="mon-pop">No mouse detected. Plug the mouse in with a USB cable.</div></div></div>`;
-    const tiles = APPS.map((a) => `<button class="mon-tile" data-a="app" data-v="${a.id}"><span>${a.icon}</span>${a.name}</button>`).join('');
+    const tiles = APPS.map((a) => `<button class="mon-tile" data-a="app" data-v="${a.id}"><span>${icon(a.icon)}</span>${a.name}</button>`).join('');
     const spam = sw?.malware ? '<div class="mon-pop bad">CONGRATULATIONS! You won a free prize! Click here!!!</div>' : '';
     const win = this.app ? `<div class="mon-win"><div class="mon-wt">${APPS.find((a) => a.id === this.app)!.name}<button data-a="app" data-v="">x</button></div>${this.appHtml(s, d)}</div>` : '';
     return `<div class="mon-os${low ? ' low' : ''}">${bar}<div class="mon-desk">${spam}<div class="mon-tiles">${tiles}</div>${win}</div></div>`;
