@@ -5,7 +5,9 @@ import type { FastenerDef, MachineState, SlotDef, HotbarTool } from '../sim/mach
 import type { PartDef } from '../sim/parts/types';
 import { MACHINE } from '../sim/world/bench';
 import type { BenchMachine } from './benchMachine';
-import { cloneModel, disposeClone, fanBlurMat, mat } from './models/kit';
+import { cloneModel, disposeClone, fanBlurMat } from './models/kit';
+import { atlas } from './models/atlas';
+import { fastenerGeometry, holeGeometry } from './models/fasteners';
 import type { PartModels } from './models';
 import { partPose } from './partPose';
 import { CableView } from './cableView';
@@ -19,29 +21,13 @@ export type Hit =
   | { kind: 'shell'; id: string; dist: number };
 
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
-const headGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.0026, 14);
-const thumbGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.007, 16);
-const standoffGeo = new THREE.CylinderGeometry(0.0045, 0.0045, 0.0076, 6);
-const holeGeo = new THREE.TorusGeometry(0.0042, 0.0009, 6, 14);
 const proxyGeo = new THREE.SphereGeometry(0.011, 6, 4);
-const screwTex = ((): THREE.CanvasTexture => {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#c2c8d0'; g.fillRect(0, 0, 64, 64);
-  g.fillStyle = '#23262c'; g.fillRect(28, 6, 8, 52); g.fillRect(6, 28, 52, 8);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-})();
-const screwMat = new THREE.MeshStandardMaterial({ map: screwTex, roughness: 0.3, metalness: 0.8 });
 interface Visual { mesh: THREE.Mesh; q: THREE.Quaternion; ax: THREE.Vector3; base: THREE.Vector3; tight: boolean; type: string }
 const spinQ = new THREE.Quaternion();
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
-const silver = mat(0xc2c8d0, 0.3, 0.9);
-const brass = mat(0xc9a24a, 0.35, 0.85);
-const holeMat = new THREE.MeshBasicMaterial({ color: 0x0b0c0e });
+/** Height of the seat plane over the fastener position: standoffs stand on the tray, 7.6 mm below the board surface. */
+const seat = (type: string): number => (type === 'standoff' ? -0.0076 : 0);
 const ghostMats = { ok: new THREE.MeshBasicMaterial({ color: 0x4cff7a, transparent: true, opacity: 0.38, depthWrite: false }), issue: new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.4, depthWrite: false }), blocked: new THREE.MeshBasicMaterial({ color: 0xff5a4c, transparent: true, opacity: 0.4, depthWrite: false }) };
 
 /** Renders the machine contents (parts, fasteners, slot hit boxes) inside the bench machine's case space. */
@@ -55,14 +41,16 @@ export class BuildView {
   private partMeshes: THREE.Object3D[] = [];
   private slotProxies: THREE.Object3D[] = [];
   private fastenerProxies: THREE.Object3D[] = [];
-  private thumbProxies: THREE.Object3D[] = [];
+  /** Screws on the outer metal (side panel, PSU, card bracket, rear and top fans): reachable with the side panel on. */
+  private outsideProxies: THREE.Object3D[] = [];
   private raycaster = new THREE.Raycaster();
   private fastenerPos = new Map<string, FastenerDef>();
   private visuals = new Map<string, Visual>();
-  private tempScrew = new THREE.Mesh(headGeo, screwMat);
+  private tempScrew = new THREE.Mesh(fastenerGeometry('mobo'), atlas().material);
   private progressId: string | null = null;
   private fanW = 0;
   private tmpV = new THREE.Vector3();
+  private tmpA = new THREE.Vector3();
   readonly cables = new CableView();
   private rotors: THREE.Object3D[] = [];
   private leds = new Map<string, THREE.Mesh>();
@@ -129,17 +117,9 @@ export class BuildView {
       const ax = new THREE.Vector3(...f.axis);
       const q = new THREE.Quaternion().setFromUnitVectors(AXIS_Y, ax);
       const pos = new THREE.Vector3(...f.pos);
-      let visual: THREE.Mesh;
-      if (tight) {
-        const geo = f.type === 'standoff' ? standoffGeo : f.type === 'thumb' ? thumbGeo : headGeo;
-        visual = new THREE.Mesh(geo, f.type === 'standoff' ? brass : f.type === 'thumb' ? silver : screwMat);
-        const lift = f.type === 'standoff' ? -0.0046 : f.type === 'thumb' ? 0.0035 : 0.0013;
-        visual.position.copy(pos).addScaledVector(ax, lift);
-        visual.castShadow = true;
-      } else {
-        visual = new THREE.Mesh(holeGeo, holeMat);
-        visual.position.copy(pos).addScaledVector(ax, 0.0008);
-      }
+      const visual = new THREE.Mesh(tight ? fastenerGeometry(f.type) : holeGeometry(), atlas().material);
+      visual.position.copy(pos).addScaledVector(ax, seat(f.type));
+      visual.castShadow = tight;
       visual.quaternion.copy(q);
       this.content.add(visual);
       this.visuals.set(f.id, { mesh: visual, q, ax, base: visual.position.clone(), tight, type: f.type });
@@ -148,7 +128,7 @@ export class BuildView {
       proxy.userData['fastenerId'] = f.id;
       this.content.add(proxy);
       this.fastenerProxies.push(proxy);
-      if (f.type === 'thumb') this.thumbProxies.push(proxy);
+      if (f.type === 'thumb' || f.axis[1] > 0 || (f.axis[2] < 0 && f.pos[2] <= -this.machine.dims.d / 2)) this.outsideProxies.push(proxy);
     }
   }
 
@@ -160,7 +140,7 @@ export class BuildView {
     this.partMeshes = [];
     this.slotProxies = [];
     this.fastenerProxies = [];
-    this.thumbProxies = [];
+    this.outsideProxies = [];
     this.fastenerPos.clear();
     this.visuals.clear();
     this.progressId = null;
@@ -174,7 +154,7 @@ export class BuildView {
     this.raycaster.far = 14;
     this.group.updateWorldMatrix(true, true);
     // Fasteners are tiny: snap to the one closest to the aim line (generous, angle-based) instead of needing a pixel-perfect hit
-    const snap = this.nearestFastener(ray, panelClosed ? this.thumbProxies : this.fastenerProxies);
+    const snap = this.nearestFastener(ray, panelClosed ? this.outsideProxies : this.fastenerProxies);
     const cab = panelClosed ? undefined : this.raycaster.intersectObjects(this.cables.proxies, false)[0];
     let fast: { object: THREE.Object3D; distance: number } | undefined = snap ? { object: snap.obj, distance: snap.dist } : undefined;
     if (cab && (!fast || cab.distance < fast.distance - 0.02)) fast = cab;
@@ -197,6 +177,9 @@ export class BuildView {
       p.getWorldPosition(this.tmpV);
       const t = this.tmpV.clone().sub(ray.origin).dot(ray.direction);
       if (t <= 0) continue;
+      // a screw head that points away from the camera sits on the far side of the metal: never snap to it
+      const f = this.fastenerPos.get(p.userData['fastenerId'] as string);
+      if (f && this.tmpA.set(...f.axis).transformDirection(this.group.matrixWorld).dot(ray.direction) > 0.1) continue;
       const d = ray.distanceToPoint(this.tmpV);
       if (d < Math.max(0.014, t * 0.024) && d < bd) {
         bd = d;
@@ -225,11 +208,10 @@ export class BuildView {
       return;
     }
     if (!this.tempScrew.parent) this.content.add(this.tempScrew);
-    this.tempScrew.geometry = v.type === 'standoff' ? standoffGeo : v.type === 'thumb' ? thumbGeo : headGeo;
-    this.tempScrew.material = v.type === 'standoff' ? brass : v.type === 'thumb' ? silver : screwMat;
+    this.tempScrew.geometry = fastenerGeometry(v.type);
     this.tempScrew.visible = true;
     this.tempScrew.quaternion.copy(v.q).multiply(spinQ);
-    this.tempScrew.position.set(...f.pos).addScaledVector(v.ax, 0.0013 + (1 - Math.min(1, p * 1.2)) * 0.018);
+    this.tempScrew.position.set(...f.pos).addScaledVector(v.ax, seat(v.type) + (1 - Math.min(1, p * 1.2)) * 0.018);
   }
 
   private restoreVisual(id: string): void {

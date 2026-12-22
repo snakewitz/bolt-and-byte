@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { softBox } from '../geo';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { impeller } from './impeller';
 
 /** Small helpers for building procedural part models. Native pose: lying flat, centered on its size box. */
 export type Mat = THREE.MeshStandardMaterial;
@@ -120,15 +120,12 @@ export function makeBlurMat(): THREE.MeshBasicMaterial {
 /** Shared by fans inside part models (GPU, PSU, cooler). */
 export const fanBlurMat = makeBlurMat();
 
-/** A fan with frame ring, hub and swept blades. Axis along `axis`; returns the rotor group (blades + hub) so callers can spin it. */
+/** A fan with thin outer ring, domed hub and swept, twisted blades. Axis along `axis`; returns the rotor group (blades + hub) so callers can spin it. */
 export function fanRotor(parent: THREE.Object3D, r: number, x: number, y: number, z: number, axis: 'y' | 'z', bladeColor = 0x1b1d22, blades = 9): THREE.Group {
   const holder = new THREE.Group();
   holder.position.set(x, y, z);
   if (axis === 'z') holder.rotation.x = Math.PI / 2;
   parent.add(holder);
-  const m = mat(bladeColor, 0.5);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.05, 6, 28).rotateX(Math.PI / 2), mat(0x0e0f12, 0.5));
-  holder.add(ring);
   const rotor = new THREE.Group();
   rotor.name = 'rotor';
   rotor.userData['spinAxis'] = 'y';
@@ -137,22 +134,8 @@ export function fanRotor(parent: THREE.Object3D, r: number, x: number, y: number
   disc.position.y = r * 0.07;
   disc.renderOrder = 5;
   holder.add(disc);
-  // hub + blades merged into one mesh (keeps draw calls low)
-  const geos: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(r * 0.2, r * 0.2, r * 0.12, 14)];
-  for (let j = 0; j < blades; j++) {
-    const a = (j / blades) * Math.PI * 2;
-    const bg = new THREE.BoxGeometry(r * 0.28, r * 0.03, r * 0.78);
-    bg.rotateZ(0.5);
-    bg.rotateY(Math.PI / 2 - a + 0.45);
-    bg.translate(Math.cos(a) * r * 0.58, 0, Math.sin(a) * r * 0.58);
-    geos.push(bg);
-  }
-  const merged = mergeGeometries(geos, false);
-  for (const gg of geos) gg.dispose();
-  if (merged) {
-    const mesh = new THREE.Mesh(merged, m);
-    mesh.castShadow = true;
-    rotor.add(mesh);
-  }
+  const mesh = new THREE.Mesh(impeller(r, r * 0.17, blades), mat(bladeColor, 0.45));
+  mesh.castShadow = true;
+  rotor.add(mesh);
   return rotor;
 }

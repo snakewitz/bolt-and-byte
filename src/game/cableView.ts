@@ -183,9 +183,17 @@ export class CableView {
   }
 
   private lane = 0;
+  private lo = new THREE.Vector3(-9, -9, -9);
+  private hi = new THREE.Vector3(9, 9, 9);
   private tagN = 0;
 
   /** Tidy route from a cable stub to a socket: out of the stub, along a lane in front of the board, up/down, then straight into the socket. */
+  /** Keeps a cable inside the closed case: side panel, front and top are the limits. */
+  private inside(pts: THREE.Vector3[]): THREE.Vector3[] {
+    for (const p of pts) p.clamp(this.lo, this.hi);
+    return dedupe(pts);
+  }
+
   private route(a: PortDef, e1: THREE.Vector3, ea: THREE.Vector3, tied: boolean, xMin: number): THREE.Vector3[] {
     const la = LOOK[a.type];
     const p0 = new THREE.Vector3(...a.pos);
@@ -198,7 +206,7 @@ export class CableView {
     const zL = Math.max(out.z, e1.z) + 0.022 + k;
     const xL = Math.max(xMin, Math.min(s.x, ap.x) - 0.012 - k - bulge);
     const pts = [p0, s, out, new THREE.Vector3(xL, out.y, zL), new THREE.Vector3(xL, e1.y, zL), new THREE.Vector3(xL, e1.y, e1.z), ap, e1];
-    return dedupe(pts);
+    return this.inside(pts);
   }
 
   private tube(b: Batch, pts: THREE.Vector3[], type: ConnType): THREE.CatmullRomCurve3 {
@@ -222,6 +230,11 @@ export class CableView {
     for (const p of list) this.ports.set(p.id, p);
     const c = caseOf(m, parts);
     const xMin = c ? -c.size[0] / 2 + 0.035 : -0.1;
+    if (c) {
+      const [hw, hh, hd] = [c.size[0] / 2, c.size[1] / 2, c.size[2] / 2];
+      this.lo.set(-hw + 0.018, -hh + 0.018, -hd + 0.01);
+      this.hi.set(hw - 0.012, hh - 0.012, hd - 0.026);
+    }
     const b = new Batch();
     const glow = new Batch();
     const vec = (a: readonly number[]): THREE.Vector3 => new THREE.Vector3(a[0], a[1], a[2]);
@@ -253,7 +266,14 @@ export class CableView {
           const l = LOOK[p.type];
           const tip = pos.clone().addScaledVector(axis, l.d + 0.05);
           tip.y -= 0.03;
-          this.tube(b, dedupe([pos, pos.clone().addScaledVector(axis, 0.03), tip]), p.type);
+          const mid = pos.clone().addScaledVector(axis, 0.03);
+          if (p.type === 'fp') {
+            // hangs down between the front fans and the drive cage, towards the open side
+            tip.set(pos.x - 0.05, pos.y - 0.012, pos.z + 0.012);
+            mid.set(pos.x - 0.02, pos.y + 0.006, pos.z + l.d + 0.006);
+          }
+          tip.clamp(this.lo, this.hi).addScaledVector(axis, tip.dot(axis) > this.hi.dot(axis) - l.d && axis.z > 0 ? -l.d : 0);
+          this.tube(b, this.inside([pos, mid, tip.clone()]), p.type);
           this.connector(b, { type: p.type, pos, axis }, 'plug');
           this.connector(b, { type: p.type, pos: tip, axis }, 'stub');
           const tag = new THREE.Sprite(tagMat(p.type));

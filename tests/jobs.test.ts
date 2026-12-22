@@ -126,4 +126,15 @@ describe('cable management', () => {
     expect(settle(job, true, 1, 20).rating).toBeLessThan(settle(job, true, 1, 100).rating + 1);
     expect(settle(job, true, 1, 100).xp).toBeGreaterThan(settle(job, true, 1, 60).xp);
   });
+
+  it('customer PCs have real, running case fans', () => {
+    for (const tpl of TEMPLATES) {
+      const parts: Record<string, PartInstance> = {};
+      let n = 0;
+      const m = buildCustomerPc(tpl, () => `u${n++}`, parts);
+      expect(Object.keys(m.mounts).filter((s) => s.startsWith('fan-')).length, tpl.id).toBeGreaterThan(0);
+      expect(Object.keys(m.cables).some((c) => c.startsWith('fan:')), tpl.id).toBe(true);
+      expect(m.cables['cooler:fan'], tpl.id).toBeDefined();
+    }
+  });
 });
