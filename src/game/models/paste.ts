@@ -52,8 +52,8 @@ export function buildPaste(d: PasteDef): THREE.Group {
   // open cylinder strip, seam at the bottom, text along the barrel
   const wrap = new THREE.CylinderGeometry(R + 0.0003, R + 0.0003, len, 24, 1, true, 0, 3.8);
   const uv = wrap.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, 1 - uv.getY(i), 1 - uv.getX(i));
-  wrap.rotateY(-1.9 - Math.PI / 2).rotateZ(Math.PI / 2);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 1 - uv.getY(i), uv.getX(i));
+  wrap.rotateY(Math.PI / 2 - 1.9).rotateZ(Math.PI / 2);
   const lab = new THREE.Mesh(wrap, m);
   lab.position.x = (x0 + x1) / 2;
   g.add(lab);
