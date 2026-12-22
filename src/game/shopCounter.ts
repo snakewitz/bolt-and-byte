@@ -121,7 +121,7 @@ export function buildCounter(kit: ShopKit, p: ShopPens): THREE.Group {
   p.prints.face('service', 512, 100, (c, w, h) => {
     c.fillStyle = '#1d1713'; c.fillRect(0, 0, w, h); c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillStyle = '#ffb347'; font(c, 48, '900'); c.fillText('SERVICE & REPAIR', w / 2, 40); c.fillStyle = '#d5dde2'; font(c, 20); c.fillText('drop off your PC here', w / 2, 78);
-  }, 2.36, 0.46, -1.5, 0.56, Z + 0.3738);
+  }, 2.36, 0.46, -1.5, 0.56, Z + 0.3748);
   // light line under the overhanging top
   kit.box(LEN, 0.008, 0.012, CX, 0.9662, Z + 0.372, glow(0xffc27a, 1.5), { cast: false, occlude: false });
 

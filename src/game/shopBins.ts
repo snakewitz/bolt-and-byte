@@ -84,7 +84,7 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
     case 'washers':
     case 'spacers':
     case 'coins':
-      heap(n, swatch(0x6d727a, 0.5, 0.7), (_, x, y, z) => b.add(new THREE.TorusGeometry(kind === 'coins' ? 0.004 : 0.0052, kind === 'coins' ? 0.004 : 0.0016, 5, 14).scale(1, 1, kind === 'spacers' ? 2.2 : 0.5), kind === 'spacers' ? swatch(0xeceff1, 0.5) : zinc, x, y, z, -Math.PI / 2 + (r() - 0.5), r() * 6));
+      heap(n, swatch(0x6d727a, 0.5, 0.7), (_, x, y, z) => b.add(new THREE.TorusGeometry(kind === 'coins' ? 0.004 : 0.0052, kind === 'coins' ? 0.004 : 0.0016, 4, 10).scale(1, 1, kind === 'spacers' ? 2.2 : 0.5), kind === 'spacers' ? swatch(0xeceff1, 0.5) : zinc, x, y, z, -Math.PI / 2 + (r() - 0.5), r() * 6));
       break;
     case 'caps':
       heap(n, swatch(0x232c50, 0.5), (i, x, y, z, a) => {
@@ -165,7 +165,7 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
 
 const LOOSE = new Set<Content>(['screws', 'standoffs', 'washers', 'spacers', 'coins', 'caps', 'leds', 'fuses', 'jumpers', 'clips', 'sinks']);
 /** Loose parts drawn `k` times larger: readable from standing distance and far fewer of them. */
-function heapOf(kind: Content, w: number, d: number, h: number, seed: number, k: number, max = 24): Builder {
+function heapOf(kind: Content, w: number, d: number, h: number, seed: number, k: number, max = 22): Builder {
   const f = LOOSE.has(kind) ? k : 1;
   return new Builder().raw(geoOf(fill(kind, w / f, d / f, h / f, seed, max).build()).scale(f, f, f));
 }
@@ -175,7 +175,7 @@ export function filledBin(p: ShopPens, o: { w: number; h: number; d: number; x: 
   const { w, h, d, x, y, z } = o;
   const ry = o.ry ?? 0;
   const one = bin(w, h, d, swatch(o.color, 0.42));
-  p.loose.merge(new Builder().merge(heapOf(o.kind, w - 0.01, d - 0.014, h * (LOOSE.has(o.kind) ? 0.92 : 0.72), o.seed, w > 0.2 ? 2.3 : 1.35), 0, 0.003, -0.003), x, y, z, 0, ry);
+  p.loose.merge(new Builder().merge(heapOf(o.kind, w - 0.01, d - 0.014, h * (LOOSE.has(o.kind) ? 0.92 : 0.72), o.seed, w > 0.2 ? 2.3 : 1.35, w > 0.2 ? 24 : 14), 0, 0.003, -0.003), x, y, z, 0, ry);
   const lip = h * 0.46;
   const lh = Math.min(lip * 0.72, 0.05);
   one.box(w * 0.72, lh + 0.004, 0.0016, swatch(0x2a2d33, 0.5), 0, lip * 0.5, d / 2 - 0.0015, 0, Math.atan2(0.006, lip));

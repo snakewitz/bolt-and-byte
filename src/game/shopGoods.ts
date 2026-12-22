@@ -34,6 +34,27 @@ export function showCard(accent: number, fans: 2 | 3): Builder {
   return b;
 }
 
+/** Gaming mouse, low detail for the display counters. Button side = -z like the real one on the desk. */
+export function showMouse(shell: number, accent: number): Builder {
+  const b = new Builder();
+  const g = new THREE.SphereGeometry(1, 22, 9, 0, Math.PI * 2, 0, Math.PI / 2);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    // squarish outline, waist in the middle, highest point behind the center
+    const k = 1 / Math.pow(Math.pow(Math.abs(x), 3) + Math.pow(Math.abs(z), 3) + 1e-6, 1 / 3) * Math.hypot(x, z);
+    p.setXYZ(i, x * k * (0.031 - 0.0035 * Math.cos(z * 2.2)), Math.pow(y, 0.7) * (0.031 + 0.007 * z), z * k * 0.06);
+  }
+  g.computeVertexNormals();
+  b.add(g, swatch(shell, 0.4), 0, 0.0015, 0);
+  const dark = swatch(0x0e0f12, 0.7);
+  b.box(0.0011, 0.004, 0.05, dark, 0, 0.0275, -0.032, 0, -0.32);
+  b.cyl(0.0095, 0.0095, 0.0075, swatch(0x24272d, 0.85), 0, 0.0195, -0.034, 'x', 18);
+  b.cyl(0.0097, 0.0097, 0.002, swatch(accent, 0.3), 0, 0.0195, -0.034, 'x', 18);
+  b.tube([[0, 0.008, -0.057], [0.004, 0.004, -0.09], [0.03, 0.003, -0.12], [0.05, 0.003, -0.1], [0.045, 0.003, -0.08]], 0.0016, dark, 24, 5);
+  return b;
+}
+
 /** Headset on a stand. */
 export function showHeadset(accent: number, shell: number): Builder {
   const b = new Builder();
@@ -109,13 +130,13 @@ export function plant(): { pot: Builder; leaves: THREE.BufferGeometry[] } {
       const t = 0.25 + (0.75 * (i + 0.6)) / n;
       const p = at(Math.min(1, t));
       const yaw = i * 2.4 + si;
-      const len = 0.19 * (1.08 - 0.35 * t);
+      const len = 0.24 * (1.08 - 0.35 * t);
       const g = new THREE.PlaneGeometry(len, 0.082, 8, 4);
       const pos = g.getAttribute('position') as THREE.BufferAttribute;
       for (let k = 0; k < pos.count; k++) {
         const u = pos.getX(k) / len + 0.5;
         const v = pos.getY(k) / 0.041;
-        const half = 0.04 * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.8)), 0.75);
+        const half = 0.05 * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(Math.max(0, u), 0.8))), 0.75);
         pos.setXYZ(k, u * len, Math.abs(v) * 0.012 - u * u * 0.05 + 0.01, v * half);
       }
       g.computeVertexNormals();

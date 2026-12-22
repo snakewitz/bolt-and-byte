@@ -50,7 +50,7 @@ function bricks(bump: boolean): THREE.CanvasTexture {
 }
 
 export function brickWall(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ map: bricks(false), bumpMap: bricks(true), bumpScale: 2.6, roughness: 0.62 });
+  return new THREE.MeshStandardMaterial({ map: bricks(false), bumpMap: bricks(true), bumpScale: 1.1, roughness: 0.66 });
 }
 
 /** Rolled wall paint. Tile 1 m. */
@@ -161,7 +161,7 @@ export function ceilingTiles(): THREE.MeshStandardMaterial {
       bar(-10, 20, bump ? '#f0f0f0' : '#fbfaf7');
     }
   };
-  return new THREE.MeshStandardMaterial({ map: tex(1024, true, draw(false), 31), bumpMap: tex(1024, false, draw(true), 31), bumpScale: 1.2, roughness: 0.92 });
+  return new THREE.MeshStandardMaterial({ map: tex(1024, true, draw(false), 31), bumpMap: tex(1024, false, draw(true), 31), bumpScale: 0.6, roughness: 0.92 });
 }
 
 /** View through the frosted street window: soft sky and blurred houses. Multiplied with the daylight color. */
@@ -219,5 +219,7 @@ export function facades(): THREE.MeshStandardMaterial {
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 });
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 });
+  m.color.setScalar(2.1); // the houses face away from the sun
+  return m;
 }

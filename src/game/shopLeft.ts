@@ -50,7 +50,7 @@ function drawerTower(p: ShopPens, kit: ShopKit, clear: THREE.Material, wx: numbe
     if (r) b.box(cw, 0.006, D - 0.03, shell, cx, cy, -0.004, 0);
     const zf = D / 2 - 0.006;
     const c = new Builder();
-    if (i < 3) for (let k = 0; k < 6; k++) c.merge(cableCoil(0.075, 0.0036, [0x1b1b1f, 0x32353e, 0x2f6fb5][i]!), (k % 2 ? 0.1 : -0.1) + (k % 3) * 0.006, 0.02 + Math.floor(k / 2) * 0.034, 0.07 - (k % 2) * 0.03, 0, k * 1.3);
+    if (i < 3) for (let k = 0; k < 4; k++) c.merge(cableCoil(0.075, 0.0036, [0x1b1b1f, 0x32353e, 0x2f6fb5][i]!), (k % 2 ? 0.1 : -0.1) + (k % 3) * 0.006, 0.02 + Math.floor(k / 2) * 0.034, 0.07 - (k % 2) * 0.03, 0, k * 1.3);
     else if (i < 5) for (let k = 0; k < 3; k++) c.merge(fanFrameParts(i === 3 ? 0.12 : 0.08, k % 2 ? 0x2c2f36 : 0x1b1c20), -0.13 + k * 0.13, i === 3 ? 0.06 : 0.04, 0.09, -0.12);
     else if (i === 5) for (let k = 0; k < 5; k++) c.merge(heatsink(0.05 + (k % 2) * 0.015, 0.04 + (k % 3) * 0.012, [0x2b2e35, 0xb4b9c1, 0xb06a35][k % 3]!), -0.15 + k * 0.075, 0, 0.1, 0, k * 0.4);
     else c.raw(geoOf(fill((['spacers', 'screws', 'ties', 'sata', 'pads', 'brackets'] as const)[i - 6]!, 0.17, 0.12, 0.055, 300 + i).build()).scale(2.1, 2, 1.5), 0, 0, 0.09);

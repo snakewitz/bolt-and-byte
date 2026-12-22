@@ -17,7 +17,7 @@ export function buildWorkshop(kit: ShopKit, pens: ShopPens): void {
   const bench = buildWorkbench(kit);
   interactables.push({ id: 'workbench', name: 'Workbench', object: bench });
   buildWallShelf(kit, pens);
-  kit.box(2.8, 0.006, 0.012, 2.0, 2.2805, -3.152, glow(0xc04dff, 2), { cast: false, occlude: false });
+  kit.box(2.8, 0.006, 0.012, 2.0, 2.2605, -3.128, glow(0xc04dff, 2), { cast: false, occlude: false });
 
   const clear = new THREE.MeshStandardMaterial({ color: 0xdff1f7, roughness: 0.08, transparent: true, opacity: 0.15, depthWrite: false });
   interactables.push({ id: 'test-station', name: 'Test station', object: buildTestStation(kit, pens, clear) });

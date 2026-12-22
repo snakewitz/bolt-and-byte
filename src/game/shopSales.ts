@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 import { Builder, swatch } from './models/atlas';
 import { buildKeyboard } from './models/keyboard';
-import { buildMouse } from './models/mouse';
-import { plant, showCard, showHeadset, wallScreen } from './shopGoods';
+import { plant, showCard, showHeadset, showMouse, wallScreen } from './shopGoods';
 import { canvasTexture, type ShopKit } from './shopKit';
 import { carton, type Product } from './shopProducts';
 import { ROOM } from './shopRoom';
-import { extrude, font, geoOf, lathe, ring, type ShopPens } from './shopShapes';
+import { extrude, font, geoOf, lathe, type ShopPens } from './shopShapes';
 import { tower } from './shopShelves';
 
 /** The public part of the shop: slatwalls with goods, glass counters, a waiting table, signs. Decoration only. */
@@ -97,14 +96,13 @@ function vitrine(kit: ShopKit, p: ShopPens, glass: THREE.Material, keyboard: THR
   const felt = 0.464;
   const at = (u: number): number => cx - L / 2 + 0.22 + u * (L - 0.44);
   const side = flip ? Math.PI : 0;
-  const mouse = geoOf(buildMouse());
   const row: Shelf[] = flip ? ['headA', 'card3', 'headB'] : ['card2', 'headB', 'card3'];
   row.forEach((w, i) => goods(p, w, at([0.0, 0.5, 1][i]!), felt, cz - (flip ? -0.08 : 0.08), side));
   for (const u of [0.24, 0.76]) {
     kit.add(keyboard.geometry.clone().rotateX(0.22).rotateY(side).translate(at(u), felt + 0.026, cz), keyboard.material as THREE.Material);
     b.box(0.3, 0.05, 0.02, swatch(0xc9d6db, 0.12), at(u), felt + 0.018, cz - (flip ? -0.045 : 0.045), 0.002);
-    b.raw(mouse.clone(), at(u) + 0.13, felt, cz + (flip ? -0.22 : 0.22), 0, side + 0.3);
-    b.raw(mouse.clone(), at(u) + 0.03, felt, cz + (flip ? -0.22 : 0.22), 0, side + 0.3);
+    b.merge(showMouse(0x24272d, 0x35d0c0), at(u) + 0.12, felt, cz + (flip ? -0.2 : 0.2), 0, side + 0.3);
+    b.merge(showMouse(0xe6e8ea, 0xff8a1f), at(u) - 0.04, felt, cz + (flip ? -0.2 : 0.2), 0, side + 0.3);
   }
   [0.0, 0.24, 0.5, 0.76, 1].forEach((u, i) => {
     price(p, [389, 119, 99, 139, 569][i]!, at(u), felt + 0.02, cz + (flip ? -0.283 : 0.283), side);
@@ -150,11 +148,9 @@ function signs(kit: ShopKit, p: ShopPens): void {
   }, 1.96, 0.18, sx, sy, sz + s * 0.0356, { ry: s > 0 ? 0 : Math.PI, lit: true });
   // neon OPEN sign, hung on two wires in the window pane next to the door
   const [ox, oy, oz] = [1.14, 1.78, ROOM.maxZ - 0.06];
-  const tubes = (path: [number, number][], closed: boolean, color: number): void => void b.tube(path.map(([x, y]) => [ox - x, oy + y, oz - 0.022]), 0.006, swatch(color, 0.3), path.length * 10, 7, closed);
   b.box(0.58, 0.24, 0.012, swatch(0x111317, 0.35), ox, oy, oz, 0.004);
   for (const s of [-1, 1]) b.cyl(0.0012, 0.0012, 0.56, swatch(0x9aa0a8, 0.4, 0.8), ox + s * 0.24, oy + 0.4, oz, 'y', 6);
   b.tube([[ox + 0.28, oy - 0.08, oz], [ox + 0.36, oy - 0.3, oz + 0.02], [ox + 0.42, 1.0, oz + 0.03], [ox + 0.4, 0.92, oz + 0.02]], 0.003, swatch(0x15161a, 0.7), 24, 6);
-  tubes(ring(1, 24).map(([x, y]) => [x * 0.265, y * 0.1]), true, 0x5a1f1a);
   prints.face('open', 256, 88, (g, w, h) => {
     g.fillStyle = '#0c0e11'; g.fillRect(0, 0, w, h);
     g.textAlign = 'center'; g.textBaseline = 'middle'; font(g, 60, '900', '"Trebuchet MS", system-ui, sans-serif');

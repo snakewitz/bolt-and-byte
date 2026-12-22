@@ -11,9 +11,9 @@ export function fanFrameParts(size: number, color: number, hub = 0x3a3e46, blade
   const s = size / 2;
   const c = size * 0.06;
   const outline: Pt[] = [[-s + c, -s], [s - c, -s], [s, -s + c], [s, s - c], [s - c, s], [-s + c, s], [-s, s - c], [-s, -s + c]];
-  const holes = [ring(s * 0.93, 32), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, y]) => ring(size * 0.018, 8, x! * s * 0.86, y! * s * 0.86))];
+  const holes = [ring(s * 0.93, 32), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, y]) => ring(size * 0.018, 6, x! * s * 0.86, y! * s * 0.86))];
   const f = swatch(color, 0.5);
-  b.add(extrude(outline, size * 0.2, { bevel: size * 0.006, holes }), f);
+  b.add(extrude(outline, size * 0.2, { holes }), f);
   b.cyl(size * 0.17, size * 0.17, size * 0.17, swatch(hub, 0.4), 0, 0, 0, 'z', 20);
   for (let i = 0; i < 9; i++) {
     const g = new THREE.PlaneGeometry(s * 0.6, size * 0.2, 4, 2);
@@ -34,7 +34,7 @@ export function fanFrameParts(size: number, color: number, hub = 0x3a3e46, blade
 export function cableCoil(r: number, wire: number, color: number, turns = 5): Builder {
   const b = new Builder();
   const s = swatch(color, 0.55);
-  for (let i = 0; i < turns; i++) b.add(new THREE.TorusGeometry(r - (i % 3) * wire * 1.7, wire, 5, 28), s, (i % 2) * wire, wire + Math.floor(i / 2) * wire * 1.6, ((i * 7) % 3) * wire * 0.5, Math.PI / 2);
+  for (let i = 0; i < turns; i++) b.add(new THREE.TorusGeometry(r - (i % 3) * wire * 1.7, wire, 5, 22), s, (i % 2) * wire, wire + Math.floor(i / 2) * wire * 1.6, ((i * 7) % 3) * wire * 0.5, Math.PI / 2);
   for (const k of [-1, 1]) b.box(wire * 9, wire * 7, 0.014, swatch(0x17181b, 0.9), k * (r - wire * 1.6), wire * 2.6, 0, 0.001);
   for (const k of [-1, 1]) b.box(0.03, 0.014, 0.012, swatch(0x24262b, 0.5), k * 0.018, wire * 3, r * 0.55 + k * 0.008, 0.002, 0, 0.6 * k);
   return b;

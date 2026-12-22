@@ -60,7 +60,7 @@ function floorsAndCeiling(kit: ShopKit, p: ShopPens): void {
     }
   }
   b.box(W, 0.012, 0.06, alu, 0, height - 0.006, minZ + 0.1, 0);
-  for (const s of [-1, 1]) b.box(W, 0.05, 0.004, alu, 0, height - 0.025, minZ + 0.1 + s * 0.028, 0);
+  for (const s of [-1, 1]) b.box(W, 0.028, 0.004, alu, 0, height - 0.014, minZ + 0.1 + s * 0.028, 0);
   kit.box(W, 0.03, 0.05, 0, height - 0.032, minZ + 0.1, glow(0x35d0c0, 1.6), { cast: false, occlude: false });
 }
 
@@ -153,10 +153,10 @@ function storefront(kit: ShopKit, p: ShopPens): void {
   b.box(DW, 0.012, 0.16, swatch(0x8d939c, 0.35, 0.85), 0, 0.006, maxZ + 0.04, 0.004);
   kit.colliders.push({ minX: minX - t, maxX: maxX + t, minZ: maxZ, maxZ: maxZ + t });
   // the street outside
-  sheet(kit, mat(0x8b8d8a, 0.95), 30, 3.2, [0, -0.03, maxZ + 1.7], -Math.PI / 2, 0, 1);
-  sheet(kit, mat(0x3c3f44, 0.95), 30, 7, [0, -0.12, maxZ + 6.7], -Math.PI / 2, 0, 1);
-  kit.add(new THREE.PlaneGeometry(26, 9.75).rotateY(Math.PI).translate(0, 4.6, maxZ + 10.1), facades(), false);
-  b.box(30, 0.12, 0.14, swatch(0xb9bbb6, 0.9), 0, -0.07, maxZ + 3.27, 0);
+  sheet(kit, mat(0xa3a5a1, 0.95), 48, 3.2, [0, -0.03, maxZ + 1.7], -Math.PI / 2, 0, 1);
+  sheet(kit, mat(0x55585d, 0.95), 48, 7, [0, -0.12, maxZ + 6.7], -Math.PI / 2, 0, 1);
+  kit.add(new THREE.PlaneGeometry(44, 12).rotateY(Math.PI).translate(0, 5.8, maxZ + 10.1), facades(), false);
+  b.box(48, 0.12, 0.14, swatch(0xb9bbb6, 0.9), 0, -0.07, maxZ + 3.27, 0);
 }
 
 function sideWindow(kit: ShopKit, p: ShopPens): THREE.MeshStandardMaterial {
