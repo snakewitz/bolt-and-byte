@@ -30,6 +30,16 @@ export function fanFrameParts(size: number, color: number, hub = 0x3a3e46, blade
   return b;
 }
 
+/** Coiled cable with a hook-and-loop tie, lying flat (axis = y). */
+export function cableCoil(r: number, wire: number, color: number, turns = 5): Builder {
+  const b = new Builder();
+  const s = swatch(color, 0.55);
+  for (let i = 0; i < turns; i++) b.add(new THREE.TorusGeometry(r - (i % 3) * wire * 1.7, wire, 5, 28), s, (i % 2) * wire, wire + Math.floor(i / 2) * wire * 1.6, ((i * 7) % 3) * wire * 0.5, Math.PI / 2);
+  for (const k of [-1, 1]) b.box(wire * 9, wire * 7, 0.014, swatch(0x17181b, 0.9), k * (r - wire * 1.6), wire * 2.6, 0, 0.001);
+  for (const k of [-1, 1]) b.box(0.03, 0.014, 0.012, swatch(0x24262b, 0.5), k * 0.018, wire * 3, r * 0.55 + k * 0.008, 0.002, 0, 0.6 * k);
+  return b;
+}
+
 /** Finned heat sink standing on the floor. */
 export function heatsink(w: number, h: number, color: number): Builder {
   const b = new Builder();

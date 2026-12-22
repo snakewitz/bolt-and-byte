@@ -58,7 +58,7 @@ export function buildShelving(kit: ShopKit, p: ShopPens): void {
         const bz = z - 0.36 + k * 0.36;
         kit.ghost(0.2, 0.2, 0.3, SHELF.x + 0.12, ly + 0.1, bz, { block: true });
         const [kind, text, color] = LEVELS[(l + s) % LEVELS.length]![k]!;
-        filledBin(b, prints, { w: 0.29, h: 0.19, d: 0.195, x: SHELF.x + 0.12, y: ly + 0.001, z: bz, ry: -Math.PI / 2, color, kind, text, seed: s * 100 + l * 10 + k });
+        filledBin(p, { w: 0.29, h: 0.19, d: 0.195, x: SHELF.x + 0.12, y: ly + 0.001, z: bz, ry: -Math.PI / 2, color, kind, text, seed: s * 100 + l * 10 + k });
       }
     });
     prints.face(`rack-${s}`, 64, 48, tag('ABC'[s]!, '#2f6bb0'), 0.09, 0.068, x0 - 0.0012, 1.94, z, { ry: -Math.PI / 2 });

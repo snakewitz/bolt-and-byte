@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Builder, swatch, type Swatch } from './models/atlas';
 import { fanFrameParts, heatsink } from './shopSmallParts';
-import { extrude, font, geoOf, rng, type Draw, type PrintSheet, type Pt } from './shopShapes';
+import { extrude, font, geoOf, rng, type Draw, type Pt, type ShopPens } from './shopShapes';
 
 /** Open stacking bins with real contents, and the small-parts drawer cabinet. */
 export type Content = 'screws' | 'standoffs' | 'washers' | 'clips' | 'caps' | 'jumpers' | 'ties' | 'sata' | 'fans' | 'brackets' | 'pads' | 'sinks' | 'coins' | 'leds' | 'fuses' | 'spacers';
@@ -47,7 +47,7 @@ export function bin(w: number, h: number, d: number, color: Swatch): Builder {
 }
 
 /** Fill a w x d area (origin = its center at the bin floor) with loose parts, heaped up to about `h`. */
-export function fill(kind: Content, w: number, d: number, h: number, seed: number): Builder {
+export function fill(kind: Content, w: number, d: number, h: number, seed: number, max = 24): Builder {
   const b = new Builder();
   const r = rng(seed * 971 + 13);
   const zinc = swatch(0xc4c9d0, 0.3, 0.9);
@@ -63,7 +63,7 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
       one(i, x, Math.sqrt(e) * h * 0.72 + r() * h * 0.08, z, r() * Math.PI * 2);
     }
   };
-  const n = Math.round(Math.min(26, (w * d) / 0.0003));
+  const n = Math.round(Math.min(max, (w * d) / 0.0003));
   const cyl = (rad: number, len: number, s: Swatch, seg: number, x: number, y: number, z: number, a: number, tilt: number): Builder => b.add(new THREE.CylinderGeometry(rad, rad, len, seg), s, x, y, z, Math.PI / 2 + tilt, a);
   switch (kind) {
     case 'screws':
@@ -127,15 +127,15 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
         const s = swatch([0xb3261e, 0x1b1c20, 0x2f6bb0][i % 3]!, 0.5);
         const x = ((i + 0.5) / 5 - 0.5) * w * 0.9;
         const R = Math.min(d * 0.38, h * 0.62);
-        for (let k = 0; k < 3; k++) b.add(new THREE.TorusGeometry(R - k * 0.004, 0.0032, 6, 28).scale(1, 1, 1.4), s, x + (k - 1) * 0.004, R + 0.006, 0, 0, Math.PI / 2 + (r() - 0.5) * 0.3);
+        for (let k = 0; k < 3; k++) b.add(new THREE.TorusGeometry(R - k * 0.004, 0.0032, 5, 20).scale(1, 1, 1.4), s, x + (k - 1) * 0.004, R + 0.006, 0, 0, Math.PI / 2 + (r() - 0.5) * 0.3);
         b.box(0.012, 0.014, 0.024, blk, x + 0.002, R * 2 + 0.002, R * 0.4, 0.001);
         b.box(0.01, 0.016, 0.012, swatch(0xf2c230, 0.6), x, 0.012 + R * 0.2, R + 0.002, 0.001);
       }
       break;
     case 'fans': {
       const size = Math.min(0.12, h * 1.5);
-      const count = Math.max(2, Math.floor(d / 0.034));
-      for (let i = 0; i < count; i++) for (const s of w > size * 2 ? [-1, 1] : [0]) b.merge(fanFrameParts(size, i % 2 === 0 ? 0x1b1c20 : 0x2c2f36), s * w * 0.245, size / 2 + 0.002, -d / 2 + 0.018 + i * 0.03, -0.05);
+      const count = Math.min(3, Math.floor(d / 0.034));
+      for (let i = 0; i < count; i++) for (const s of w > size * 2 ? [-1, 1] : [0]) b.merge(fanFrameParts(size, i % 2 === 0 ? 0x1b1c20 : 0x2c2f36), s * w * 0.245, size / 2 + 0.002, d / 2 - 0.05 - i * 0.03, -0.05);
       break;
     }
     case 'brackets':
@@ -165,23 +165,23 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
 
 const LOOSE = new Set<Content>(['screws', 'standoffs', 'washers', 'spacers', 'coins', 'caps', 'leds', 'fuses', 'jumpers', 'clips', 'sinks']);
 /** Loose parts drawn `k` times larger: readable from standing distance and far fewer of them. */
-function heapOf(kind: Content, w: number, d: number, h: number, seed: number, k: number): Builder {
+function heapOf(kind: Content, w: number, d: number, h: number, seed: number, k: number, max = 24): Builder {
   const f = LOOSE.has(kind) ? k : 1;
-  return new Builder().raw(geoOf(fill(kind, w / f, d / f, h / f, seed).build()).scale(f, f, f));
+  return new Builder().raw(geoOf(fill(kind, w / f, d / f, h / f, seed, max).build()).scale(f, f, f));
 }
 
 /** Bin + contents + label card, floor center at (x, y, z), rotated around Y. */
-export function filledBin(b: Builder, p: PrintSheet, o: { w: number; h: number; d: number; x: number; y: number; z: number; ry?: number; color: number; kind: Content; text: string; seed: number }): void {
+export function filledBin(p: ShopPens, o: { w: number; h: number; d: number; x: number; y: number; z: number; ry?: number; color: number; kind: Content; text: string; seed: number }): void {
   const { w, h, d, x, y, z } = o;
   const ry = o.ry ?? 0;
   const one = bin(w, h, d, swatch(o.color, 0.42));
-  one.merge(heapOf(o.kind, w - 0.01, d - 0.014, h * (LOOSE.has(o.kind) ? 0.92 : 0.72), o.seed, w > 0.2 ? 2.3 : 1.35), 0, 0.003, -0.003);
+  p.loose.merge(new Builder().merge(heapOf(o.kind, w - 0.01, d - 0.014, h * (LOOSE.has(o.kind) ? 0.92 : 0.72), o.seed, w > 0.2 ? 2.3 : 1.35), 0, 0.003, -0.003), x, y, z, 0, ry);
   const lip = h * 0.46;
   const lh = Math.min(lip * 0.72, 0.05);
   one.box(w * 0.72, lh + 0.004, 0.0016, swatch(0x2a2d33, 0.5), 0, lip * 0.5, d / 2 - 0.0015, 0, Math.atan2(0.006, lip));
-  b.merge(one, x, y, z, 0, ry);
+  p.b.merge(one, x, y, z, 0, ry);
   const off = d / 2 + 0.0002;
-  p.face(`bin-${o.text}`, 112, Math.round((112 * lh) / (w * 0.7)), tag(o.text), w * 0.7, lh, x + Math.sin(ry) * off, y + lip * 0.5, z + Math.cos(ry) * off, { ry, rx: Math.atan2(0.006, lip) });
+  p.prints.face(`bin-${o.text}`, 112, Math.round((112 * lh) / (w * 0.7)), tag(o.text), w * 0.7, lh, x + Math.sin(ry) * off, y + lip * 0.5, z + Math.cos(ry) * off, { ry, rx: Math.atan2(0.006, lip) });
 }
 
 const ROW1: [Content, string][] = [['screws', 'M2'], ['screws', 'M2.5'], ['screws', 'M3'], ['screws', '6-32'], ['standoffs', 'STANDOFF'], ['spacers', 'SPACERS'], ['washers', 'WASHERS'], ['clips', 'CLIPS'], ['jumpers', 'JUMPERS'], ['coins', 'CR2032'], ['ties', 'TIES'], ['sinks', 'SINKS']];
@@ -189,7 +189,8 @@ const ROW2: [Content, string][] = [['caps', '470 \u00b5F'], ['caps', '1000 \u00b
 const DRAWERS: [Content, string][] = [['leds', 'LED'], ['caps', '10 \u00b5F'], ['fuses', '2 A'], ['screws', 'M1.6'], ['jumpers', 'DIP'], ['clips', 'FAN PINS'], ['coins', 'MAGNETS'], ['standoffs', 'M2.5'], ['caps', '100 \u00b5F'], ['spacers', 'FEET']];
 
 /** Wall organizer: clear drawers above, two rails of open bins below. Center (x, y), back at z = zb, 1.5 x 0.75 x 0.2 m. */
-export function organizer(b: Builder, p: PrintSheet, x: number, y: number, zb: number): THREE.BufferGeometry[] {
+export function organizer(p: ShopPens, x: number, y: number, zb: number): THREE.BufferGeometry[] {
+  const { b } = p;
   const clear: THREE.BufferGeometry[] = [];
   const frame = swatch(0x3a4049, 0.45, 0.4);
   const dark = swatch(0x1c1e22, 0.7);
@@ -198,7 +199,7 @@ export function organizer(b: Builder, p: PrintSheet, x: number, y: number, zb: n
   b.box(W, 0.4, 0.008, frame, x, y - 0.175, zb + 0.004, 0);
   for (let i = 0; i < 8; i++) for (let k = 0; k < 14; k++) b.box(0.07, 0.007, 0.006, frame, x - W / 2 + 0.055 + k * 0.107, y - 0.35 + i * 0.05, zb + 0.01, 0, 0.5);
   ([ROW1, ROW2] as const).forEach((row, i) => row.forEach(([kind, text], k) => {
-    filledBin(b, p, { w: 0.114, h: 0.1, d: 0.165, x: x - W / 2 + 0.063 + k * 0.125, y: y - 0.365 + i * 0.178, z: zb + 0.013 + 0.0825, color: i ? 0xd9822b : 0x2f6bb0, kind, text, seed: k + i * 20 });
+    filledBin(p, { w: 0.114, h: 0.1, d: 0.165, x: x - W / 2 + 0.063 + k * 0.125, y: y - 0.365 + i * 0.178, z: zb + 0.013 + 0.0825, color: i ? 0xd9822b : 0x2f6bb0, kind, text, seed: k + i * 20 });
   }));
   // cabinet with clear drawers
   const y0 = y + 0.035;
@@ -219,14 +220,14 @@ export function organizer(b: Builder, p: PrintSheet, x: number, y: number, zb: n
       const cx = x - W / 2 + 0.01 + (c + 0.5) * cw;
       const cy = y0 + 0.01 + r * rh;
       const fz = zb + D - 0.002;
-      b.merge(heapOf(kind, cw - 0.02, 0.07, 0.072, c + r * 11, 1.9), cx, cy + 0.004, fz - 0.042);
+      p.loose.merge(heapOf(kind, cw - 0.02, 0.07, 0.072, c + r * 11, 1.9, 10), cx, cy + 0.004, fz - 0.042);
       clear.push(new THREE.BoxGeometry(cw - 0.007, rh - 0.007, 0.003).translate(cx, cy + rh / 2, fz));
       const grip = swatch(0xdfe6ea, 0.3);
       b.box(cw - 0.007, 0.004, 0.012, grip, cx, cy + 0.0055, fz + 0.004, 0.001);
       for (const s of [-1, 1]) b.box(0.0025, rh - 0.007, 0.005, grip, cx + s * (cw / 2 - 0.0048), cy + rh / 2, fz + 0.001, 0);
       b.box(cw - 0.007, 0.0025, 0.005, grip, cx, cy + rh - 0.0048, fz + 0.001, 0);
       b.box(0.034, 0.005, 0.014, grip, cx, cy + 0.028, fz + 0.008, 0.0015);
-      p.face(`drawer-${text}`, 96, 24, tag(text, '#2f6bb0'), 0.07, 0.0145, cx, cy + 0.0155, fz + 0.0022);
+      p.prints.face(`drawer-${text}`, 96, 24, tag(text, '#2f6bb0'), 0.07, 0.0145, cx, cy + 0.0155, fz + 0.0022);
     }
   }
   return clear;

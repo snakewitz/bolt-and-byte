@@ -1,20 +1,18 @@
 import * as THREE from 'three';
 import { canvasTexture, glow, type ShopKit } from './shopKit';
 import { ROOM } from './shopRoom';
-import { Builder } from './models/atlas';
 import { buildWorkbench } from './models/benchModel';
 import { organizer } from './shopBins';
-import { PrintSheet, type ShopPens } from './shopShapes';
+import type { ShopPens } from './shopShapes';
 import { buildDesk, buildLeftWall } from './shopLeft';
 import { buildShelving, buildWallShelf } from './shopShelves';
 import { buildTestStation } from './shopTestStation';
 import { buildTools } from './shopTools';
 
 /** Everything behind the counter: workbench, test station, tool wall, drawers, shelves, desk. */
-export function buildWorkshop(kit: ShopKit): void {
-  const pens: ShopPens = { b: new Builder(), prints: new PrintSheet() };
+export function buildWorkshop(kit: ShopKit, pens: ShopPens): void {
   const { minZ } = ROOM;
-  const { group, interactables } = kit;
+  const { interactables } = kit;
 
   const bench = buildWorkbench(kit);
   interactables.push({ id: 'workbench', name: 'Workbench', object: bench });
@@ -40,11 +38,9 @@ export function buildWorkshop(kit: ShopKit): void {
 
   // Parts organizer over the test station
   kit.ghost(1.5, 0.75, 0.2, -2.6, 1.95, minZ + 0.1);
-  for (const g of organizer(pens.b, pens.prints, -2.6, 1.95, minZ)) kit.add(g, clear, false);
+  for (const g of organizer(pens, -2.6, 1.95, minZ)) kit.add(g, clear, false);
 
   buildLeftWall(kit, pens, clear);
   interactables.push({ id: 'shop-computer', name: 'Shop computer', object: buildDesk(kit, pens) });
   buildShelving(kit, pens);
-  pens.prints.flush((g, m, cast) => kit.add(g, m, cast));
-  group.add(pens.b.build());
 }

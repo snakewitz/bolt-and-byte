@@ -142,6 +142,8 @@ export class PrintSheet {
 export interface ShopPens {
   /** Everything opaque and small: one mesh for the whole shop half. */
   b: Builder;
+  /** Tiny loose contents of bins and drawers: a second mesh that casts no shadow. */
+  loose: Builder;
   prints: PrintSheet;
 }
 
