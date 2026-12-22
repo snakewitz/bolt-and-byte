@@ -3,7 +3,10 @@ import type { PartDef } from '../../sim/parts/types';
 import { buildCaseItem } from './caseModel';
 import { cloneModel } from './kit';
 import { buildPsu, buildCooler, buildStorage, buildFan, buildPaste } from './misc';
-import { buildBoard, buildCpu, buildGpu, buildRam } from './pcb';
+import { buildBoard } from './board';
+import { buildGpu } from './gpu';
+import { buildCpu } from './cpu';
+import { buildRam } from './ram';
 
 function build(d: PartDef): THREE.Object3D {
   switch (d.category) {
