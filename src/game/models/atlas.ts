@@ -14,6 +14,8 @@ export type LabelRect = { u0: number; v0: number; u1: number; v1: number };
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 
 const SIZE = 1024;
+/** Twice as tall as wide: every part and peripheral prints its labels into this one texture. */
+const TALL = 2048;
 const ORM = 256;
 const CELL = 8;
 
@@ -31,12 +33,14 @@ class Atlas {
   readonly material: THREE.MeshStandardMaterial;
 
   constructor() {
-    this.color.width = this.color.height = SIZE;
-    this.orm.width = this.orm.height = ORM;
+    this.color.width = SIZE;
+    this.color.height = TALL;
+    this.orm.width = ORM;
+    this.orm.height = ORM * 2;
     this.cg = this.color.getContext('2d')!;
     this.og = this.orm.getContext('2d')!;
     this.og.fillStyle = 'rgb(0,140,0)'; // labels: satin print
-    this.og.fillRect(0, 0, ORM, ORM);
+    this.og.fillRect(0, 0, ORM, ORM * 2);
     this.map = new THREE.CanvasTexture(this.color);
     this.map.colorSpace = THREE.SRGBColorSpace;
     this.map.anisotropy = 8;
@@ -58,7 +62,7 @@ class Atlas {
     const k = ORM / SIZE;
     this.og.fillStyle = `rgb(0,${Math.round(rough * 255)},${Math.round(metal * 255)})`;
     this.og.fillRect(x * k, y * k, CELL * k, CELL * k);
-    s = { u: (x + CELL / 2) / SIZE, v: 1 - (y + CELL / 2) / SIZE };
+    s = { u: (x + CELL / 2) / SIZE, v: 1 - (y + CELL / 2) / TALL };
     this.swatches.set(key, s);
     this.map.needsUpdate = this.ormMap.needsUpdate = true;
     return s;
@@ -72,7 +76,7 @@ class Atlas {
       s.y += s.h + 4;
       s.x = s.h = 0;
     }
-    if (s.y + h > SIZE) throw new Error('Atlas is out of label space');
+    if (s.y + h > TALL) throw new Error('Atlas is out of label space');
     const g = this.cg;
     g.save();
     g.translate(s.x + 2, s.y + 2);
@@ -81,7 +85,7 @@ class Atlas {
     g.clip();
     draw(g, w, h);
     g.restore();
-    const r = { u0: (s.x + 2.5) / SIZE, u1: (s.x + 1.5 + w) / SIZE, v0: 1 - (s.y + 1.5 + h) / SIZE, v1: 1 - (s.y + 2.5) / SIZE };
+    const r = { u0: (s.x + 2.5) / SIZE, u1: (s.x + 1.5 + w) / SIZE, v0: 1 - (s.y + 1.5 + h) / TALL, v1: 1 - (s.y + 2.5) / TALL };
     s.x += w + 4;
     s.h = Math.max(s.h, h);
     this.labels.set(key, r);
