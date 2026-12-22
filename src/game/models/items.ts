@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ITEM_KINDS } from '../../data/items';
+import type { CableKind } from '../../sim/rig/wiring';
 import { cardboard } from '../surfaces';
 import { softBox } from '../geo';
 import { Builder, swatch } from './atlas';
@@ -118,7 +119,7 @@ function parcel(): THREE.Object3D {
 }
 
 // ---------- coiled cables ----------
-function coil(size: readonly [number, number, number], a: PlugType, z: PlugType, color: number, r: number, turns: number): Builder {
+function coil(size: readonly [number, number, number], a: PlugType, z: PlugType, color: number, r: number, turns: number, detail = 1): Builder {
   const b = new Builder();
   const jacket = swatch(color, 0.5);
   const [w, h] = size;
@@ -141,7 +142,7 @@ function coil(size: readonly [number, number, number], a: PlugType, z: PlugType,
   const lie = Math.max(-h / 2 + 0.0105, Math.min(top, h / 2 - 0.012));
   const gap = a === 'mains' ? 0.0195 : 0.0135;
   const za = -R * 0.28;
-  b.tube(pts, r, jacket, turns * 40, 8);
+  b.tube(pts, r, jacket, Math.round(turns * 40 * detail), detail < 1 ? 6 : 8);
   for (const [t, side] of [[a, -1], [z, 1]] as const) {
     const y = t === 'mains' ? -h / 2 + 0.0205 : lie;
     const ze = za - PLUG_EXIT[t];
@@ -160,6 +161,14 @@ function coil(size: readonly [number, number, number], a: PlugType, z: PlugType,
     b.add(strap, velcro, Math.cos(ang) * cr, cy, Math.sin(ang) * cr);
   }
   return b;
+}
+
+/** A coiled cable lying flat, fitting its item size. `detail` < 1 for the ones stacked in the bins. */
+export function coilParts(kind: CableKind, detail = 1): Builder {
+  const size = ITEM_KINDS[`cable-${kind}`]!.size;
+  if (kind === 'power') return coil(size, 'mains', 'c13', 0x1b1b1f, 0.0042, 4, detail);
+  if (kind === 'hdmi') return coil(size, 'hdmi', 'hdmi', 0x32353e, 0.0034, 5, detail);
+  return coil(size, 'rj45', 'rj45', 0x2f6fb5, 0.0029, 6, detail);
 }
 
 // ---------- USB sticks ----------
@@ -202,9 +211,9 @@ function make(kind: string): THREE.Object3D | null {
   const size = ITEM_KINDS[kind]?.size;
   switch (kind) {
     case 'delivery-box': return parcel();
-    case 'cable-power': return coil(size!, 'mains', 'c13', 0x1b1b1f, 0.0042, 4).build();
-    case 'cable-hdmi': return coil(size!, 'hdmi', 'hdmi', 0x32353e, 0.0034, 5).build();
-    case 'cable-lan': return coil(size!, 'rj45', 'rj45', 0x2f6fb5, 0.0029, 6).build();
+    case 'cable-power': return coilParts('power').build();
+    case 'cable-hdmi': return coilParts('hdmi').build();
+    case 'cable-lan': return coilParts('lan').build();
     case 'usb-os':
     case 'usb-drivers':
     case 'usb-memtest': return stickParts(kind).build();

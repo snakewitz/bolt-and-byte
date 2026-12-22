@@ -7,6 +7,7 @@ import { buildKeyboard } from './models/keyboard';
 import { buildDeskPad, buildMouse } from './models/mouse';
 import { makeBlurMat } from './models/kit';
 import { SCREEN_Y, SCREEN_Z, buildMonitor } from './models/monitor';
+import { cableBinModel, cableShelf, drawerModel, pocketSticks } from './models/storage';
 import { PLUG_EXIT, plugParts } from './models/plugs';
 import { socketModel, type PlugType, type SocketType } from './models/ports';
 import { buildStrip, socketMesh, stripRocker, wallPlate } from './models/sockets';
@@ -33,8 +34,6 @@ const STICKS: { kind: StickKind; label: string }[] = [
   { kind: 'memtest', label: 'Memory test' },
 ];
 const CABLE_KINDS: CableKind[] = ['power', 'hdmi', 'lan'];
-const BIN_BAND: Record<CableKind, number> = { power: 0xd9822b, hdmi: 0x4b5560, lan: 0x2f6fb5 };
-const COIL_GEO = new THREE.TorusGeometry(0.06, 0.009, 8, 24);
 const BENCH_Y = 0.93;
 
 export interface RigWorldDeps {
@@ -53,23 +52,6 @@ export interface RigWorldDeps {
 interface PortObj {
   id: string;
   obj: THREE.Object3D;
-}
-
-function label(text: string, w: number, h: number, color = '#ffffff', bg = '#1b1d22'): THREE.Mesh {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = Math.round((256 * h) / w);
-  const g = c.getContext('2d')!;
-  g.fillStyle = bg;
-  g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = color;
-  g.font = `bold ${Math.round(c.height * 0.5)}px system-ui, sans-serif`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(text, c.width / 2, c.height / 2 + 2);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t }));
 }
 
 /** Everything physical around the PC: monitor, keyboard, mouse, power strip, cable cabinet, USB drawer, cables, ports on the case. */
@@ -327,9 +309,9 @@ export class RigWorld {
       m.position.set(x, y, z);
       this.root.add(m);
     };
-    put(buildDeskPad(0.49, 0.29), 1.875, BENCH_Y + 0.004, -2.81);
-    put(buildKeyboard(), 1.84, BENCH_Y + 0.0055, -2.84);
-    put(buildMouse(), 2.075, BENCH_Y + 0.0055, -2.83);
+    put(buildDeskPad(0.49, 0.29), 1.875, BENCH_Y - 0.0015, -2.81);
+    put(buildKeyboard(), 1.84, BENCH_Y, -2.84);
+    put(buildMouse(), 2.075, BENCH_Y, -2.83);
   }
 
   private buildStrip(): void {
@@ -352,15 +334,11 @@ export class RigWorld {
   }
 
   // ---------- dispensers ----------
-  private dispenser(parent: THREE.Object3D, id: string, name: string, kindId: string, x: number, y: number, z: number, w: number, h: number, d: number, color: number, text: string): void {
-    const m = this.block(parent, w, h, d, x, y, z, color, 0.7, 0);
-    const l = label(text, w * 0.9, h * 0.35, '#ffffff', '#00000066');
-    l.position.set(x, y, z + d / 2 + 0.0015);
-    parent.add(l);
+  private dispenser(id: string, name: string, kindId: string, object: THREE.Object3D): void {
     this.d.interaction.register({
-      id,
+      id: `disp:${id}`,
       name,
-      object: m,
+      object,
       range: 3.2,
       modes: MODES,
       actions: [
@@ -389,74 +367,27 @@ export class RigWorld {
     const g = new THREE.Group();
     g.position.set(1.4, 1.62, -3.4);
     this.root.add(g);
-    this.block(g, 1.12, 0.03, 0.22, 0, -0.1, 0, 0x5b4636, 0.8, 0);
-    const title = label('CABLES', 0.3, 0.06, '#ffb347');
-    title.position.set(0, 0.16, 0.098);
-    g.add(title);
-    CABLE_KINDS.forEach((k, i) => this.cableBin(g, k, -0.35 + i * 0.35));
-  }
-
-  /** An open plastic bin heaped with coiled cables of one kind; E takes one from the top. */
-  private cableBin(parent: THREE.Object3D, kind: CableKind, x: number): void {
-    const id = `cable-${kind}`;
-    const bin = new THREE.Group();
-    bin.position.set(x, -0.085, 0);
-    parent.add(bin);
-    const w = 0.32;
-    const d = 0.17;
-    const h = 0.11;
-    const plastic = 0xe6e8ea;
-    this.block(bin, w, 0.008, d, 0, 0.004, 0, plastic, 0.5, 0);
-    this.block(bin, w, h * 0.45, 0.006, 0, h * 0.225, d / 2 - 0.003, plastic, 0.5, 0);
-    this.block(bin, w, h, 0.006, 0, h / 2, -d / 2 + 0.003, plastic, 0.5, 0);
-    this.block(bin, 0.006, h, d, -w / 2 + 0.003, h / 2, 0, plastic, 0.5, 0);
-    this.block(bin, 0.006, h, d, w / 2 - 0.003, h / 2, 0, plastic, 0.5, 0);
-    this.block(bin, w * 0.9, 0.04, 0.002, 0, h * 0.225, d / 2 + 0.0005, BIN_BAND[kind], 0.6, 0);
-    const l = label(CABLE_LABEL[kind].replace(' cable', '').toUpperCase(), w * 0.8, 0.03, '#ffffff', '#00000000');
-    l.position.set(0, h * 0.225, d / 2 + 0.0025);
-    bin.add(l);
-    const jacket = this.mat(CABLE_COLOR[kind], 0.55, 0);
-    for (let c = 0; c < 6; c++) {
-      const coil = new THREE.Mesh(COIL_GEO, jacket);
-      coil.position.set(-0.1 + (c % 3) * 0.1 + (c > 2 ? 0.03 : 0), 0.04 + Math.floor(c / 3) * 0.05, (c % 2 === 0 ? 1 : -1) * 0.015);
-      coil.rotation.set(Math.PI / 2 + (c * 0.37) % 0.5 - 0.2, (c * 0.9) % 1, c * 0.6);
-      bin.add(coil);
-    }
-    for (const sx of [-0.09, 0.07]) {
-      const plug = this.block(bin, 0.026, 0.014, 0.03, sx, h + 0.004, 0.02, 0x9aa0a8, 0.3, 0.8);
-      plug.rotation.y = sx * 6;
-    }
-    const hit = this.proxy(bin, w, h + 0.04, d, 0, h / 2, 0);
-    this.d.interaction.register({
-      id: `disp:${id}`,
-      name: `${CABLE_LABEL[kind]} bin`,
-      object: hit,
-      range: 3.2,
-      modes: MODES,
-      actions: [
-        { key: 'E', label: `Take ${ALL_ITEM_KINDS[id]!.name.toLowerCase()}`, modes: MODES, run: () => this.take(id), enabled: () => !this.d.carry.heldState },
-        { key: 'E', label: 'Put it back', modes: MODES, run: () => this.putBack(id), enabled: () => this.held()?.kind === id },
-      ],
+    g.add(cableShelf());
+    // open bins with coiled cables; E takes one
+    CABLE_KINDS.forEach((k, i) => {
+      const bin = new THREE.Group();
+      bin.position.set(-0.35 + i * 0.35, -0.085, 0);
+      g.add(bin);
+      const model = cableBinModel(k);
+      model.raycast = () => undefined; // the simple hit box takes the hits
+      bin.add(model, this.proxy(bin, 0.32, 0.15, 0.17, 0, 0.055, 0));
+      this.dispenser(`cable-${k}`, `${CABLE_LABEL[k]} bin`, `cable-${k}`, bin);
     });
   }
 
   private buildDrawer(): void {
-    const front = new THREE.Group();
-    front.position.set(1.0, 0.7, -2.6);
-    this.root.add(front);
-    this.block(front, 0.52, 0.015, 0.02, 0, 0, 0, 0x2f343b, 0.5, 0.2);
-    this.drawer = new THREE.Group();
     this.drawer.position.set(1.0, 0.0, 0);
     this.root.add(this.drawer);
     const body = new THREE.Group();
     body.position.set(1.0, 0.72, -2.6);
     this.drawer.add(body);
-    this.block(body, 0.5, 0.2, 0.025, 0, 0, 0.0125, 0x5b4636, 0.8, 0);
-    this.block(body, 0.5, 0.02, 0.4, 0, -0.09, -0.19, 0x2c2f35, 0.7, 0);
-    const handle = this.block(body, 0.12, 0.02, 0.03, 0, 0.0, 0.03, 0x9aa0a8, 0.3, 0.7);
-    const tag = label('USB DRAWER', 0.24, 0.05, '#ffb347');
-    tag.position.set(0, 0.05, 0.0255);
-    body.add(tag);
+    body.add(drawerModel(STICKS));
+    const handle = this.proxy(body, 0.24, 0.12, 0.03, 0, 0.04, 0.034);
     this.d.interaction.register({
       id: 'usb-drawer',
       name: 'USB drawer',
@@ -465,18 +396,14 @@ export class RigWorld {
       modes: MODES,
       actions: [{ key: 'E', label: 'Open / close drawer', modes: MODES, run: () => this.toggleDrawer() }],
     });
-    const inner = new THREE.Group();
-    inner.position.set(0, 0, 0);
-    body.add(inner);
     STICKS.forEach((s, i) => {
       const id = `usb-${s.kind}`;
-      const k = ALL_ITEM_KINDS[id]!;
       const slot = new THREE.Group();
       slot.position.set(-0.16 + i * 0.16, -0.065, -0.19);
-      inner.add(slot);
-      this.dispenser(slot, `disp:${id}`, k.name, id, 0, 0.0, 0.0, 0.12, 0.03, 0.2, k.color, s.label.toUpperCase());
+      body.add(slot);
+      slot.add(pocketSticks(s.kind), this.proxy(slot, 0.12, 0.03, 0.2, 0, 0, 0));
+      this.dispenser(id, ALL_ITEM_KINDS[id]!.name, id, slot);
     });
-    this.drawer.userData['body'] = body;
   }
 
   private toggleDrawer(): void {
