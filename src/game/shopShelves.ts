@@ -66,7 +66,7 @@ export function buildShelving(kit: ShopKit, p: ShopPens): void {
 }
 
 /** White tower with a glass-look side and vertical light, and an older office PC with drive bays. Front = +z, size 0.2 x 0.44 x 0.32. */
-function tower(kind: 'white' | 'office' | 'glass'): Builder {
+export function tower(kind: 'white' | 'office' | 'glass'): Builder {
   const b = new Builder();
   const w = 0.2;
   const h = 0.44;

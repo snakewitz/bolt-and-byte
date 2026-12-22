@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Builder, swatch } from './models/atlas';
-import { extrude, ring, type Pt } from './shopShapes';
+import { card } from './models/benchModel';
+import { extrude, ring, type PrintSheet, type Pt } from './shopShapes';
 
 /** Bits that appear in several places of the shop. */
 
@@ -37,4 +38,21 @@ export function heatsink(w: number, h: number, color: number): Builder {
   const n = Math.round(w / 0.0042);
   for (let i = 0; i < n; i++) b.box(0.0014, h * 0.78, w, m, -w / 2 + 0.0008 + (i * (w - 0.0016)) / (n - 1), h * 0.6, 0, 0);
   return b;
+}
+
+/**
+ * Drawer front like the ones of the workbench (blue-grey steel, bar handle, card holder), built facing +z.
+ * `world` = where the builder ends up in the room: the card is printed on the shop's own sheet.
+ */
+export function steelDrawer(b: Builder, p: PrintSheet, w: number, h: number, x: number, y: number, z: number, title: string, sub: string, world: { x: number; z: number; ry: number } = { x: 0, z: 0, ry: 0 }): void {
+  const steel = swatch(0xb4b9c1, 0.32, 0.9);
+  b.box(w, h, 0.02, swatch(0x55606c, 0.45, 0.25), x, y, z - 0.01, 0.003);
+  const hy = y + h / 2 - 0.062;
+  b.box(Math.min(0.2, w * 0.5), 0.009, 0.007, steel, x, hy, z + 0.022, 0.0028);
+  for (const s of [-1, 1]) b.box(0.008, 0.009, 0.022, steel, x + s * Math.min(0.085, w * 0.21), hy, z + 0.01, 0.001);
+  const ly = y + h / 2 - 0.026;
+  b.box(0.118, 0.034, 0.002, steel, x, ly, z + 0.0006, 0.0008);
+  const [c, s] = [Math.cos(world.ry), Math.sin(world.ry)];
+  const lz = z + 0.0019;
+  p.face(`card-${title}`, 160, 40, card(title, sub), 0.108, 0.027, world.x + x * c + lz * s, ly, world.z - x * s + lz * c, { ry: world.ry });
 }

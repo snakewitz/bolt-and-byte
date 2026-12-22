@@ -67,7 +67,7 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
   const cyl = (rad: number, len: number, s: Swatch, seg: number, x: number, y: number, z: number, a: number, tilt: number): Builder => b.add(new THREE.CylinderGeometry(rad, rad, len, seg), s, x, y, z, Math.PI / 2 + tilt, a);
   switch (kind) {
     case 'screws':
-      heap(n, swatch(0x5b6068, 0.5, 0.7), (i, x, y, z, a) => {
+      heap(n, swatch(0x858b94, 0.45, 0.7), (i, x, y, z, a) => {
         const s = i % 5 === 0 ? blk : zinc;
         const t = (r() - 0.5) * 1.1;
         cyl(0.0019, 0.013, s, 6, x, y, z, a, t);
@@ -76,7 +76,7 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
       });
       break;
     case 'standoffs':
-      heap(n, swatch(0x7d6128, 0.5, 0.7), (_, x, y, z, a) => {
+      heap(n, swatch(0xa07c34, 0.45, 0.7), (_, x, y, z, a) => {
         cyl(0.0034, 0.012, brass, 6, x, y, z, a, (r() - 0.5) * 1.2);
         cyl(0.0018, 0.019, brass, 6, x, y, z, a, 0);
       });
@@ -87,7 +87,7 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
       heap(n, swatch(0x6d727a, 0.5, 0.7), (_, x, y, z) => b.add(new THREE.TorusGeometry(kind === 'coins' ? 0.004 : 0.0052, kind === 'coins' ? 0.004 : 0.0016, 5, 14).scale(1, 1, kind === 'spacers' ? 2.2 : 0.5), kind === 'spacers' ? swatch(0xeceff1, 0.5) : zinc, x, y, z, -Math.PI / 2 + (r() - 0.5), r() * 6));
       break;
     case 'caps':
-      heap(n, swatch(0x1c1e24, 0.6), (i, x, y, z, a) => {
+      heap(n, swatch(0x232c50, 0.5), (i, x, y, z, a) => {
         const t = (r() - 0.5) * 1.4;
         const s = 0.0058;
         cyl(0.0042, 0.011, swatch(i % 3 ? 0x23305e : 0x1b1c20, 0.35), 12, x, y, z, a, t);
@@ -95,7 +95,7 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
       });
       break;
     case 'leds':
-      heap(n, swatch(0x3a3e46, 0.6), (i, x, y, z, a) => {
+      heap(n, swatch(0x8f969e, 0.5), (i, x, y, z, a) => {
         cyl(0.0032, 0.008, swatch([0xd8261c, 0x35c04a, 0x2f7de0, 0xf2c230][i % 4]!, 0.2), 10, x, y, z, a, (r() - 0.5) * 1.2);
         cyl(0.0005, 0.026, zinc, 4, x, y, z, a, 0.1);
       });
@@ -163,7 +163,7 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
   return b;
 }
 
-const LOOSE = new Set<Content>(['screws', 'standoffs', 'washers', 'spacers', 'coins', 'caps', 'leds', 'fuses', 'jumpers', 'clips']);
+const LOOSE = new Set<Content>(['screws', 'standoffs', 'washers', 'spacers', 'coins', 'caps', 'leds', 'fuses', 'jumpers', 'clips', 'sinks']);
 /** Loose parts drawn `k` times larger: readable from standing distance and far fewer of them. */
 function heapOf(kind: Content, w: number, d: number, h: number, seed: number, k: number): Builder {
   const f = LOOSE.has(kind) ? k : 1;

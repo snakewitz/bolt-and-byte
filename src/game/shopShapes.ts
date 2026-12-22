@@ -54,28 +54,31 @@ export function geoOf(o: THREE.Object3D): THREE.BufferGeometry {
 
 export type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 
-/** One printed sheet for the shop: labels, posters, packaging and screens. Two meshes in total (paper and lit). */
-export class PrintSheet {
-  private canvas = document.createElement('canvas');
-  private rects = new Map<string, [number, number, number, number]>();
+type Uv = [u0: number, v0: number, u1: number, v1: number];
+const SHEET = 1024;
+
+/** One canvas full of prints, with the quads that show them. */
+class Page {
+  readonly canvas = document.createElement('canvas');
+  readonly paper: THREE.BufferGeometry[] = [];
+  readonly lit: THREE.BufferGeometry[] = [];
   private x = 0;
   private y = 0;
   private rowH = 0;
-  private paper: THREE.BufferGeometry[] = [];
-  private lit: THREE.BufferGeometry[] = [];
 
-  constructor(private size = 1024) {
-    this.canvas.width = this.canvas.height = size;
+  constructor() {
+    this.canvas.width = this.canvas.height = SHEET;
   }
 
-  private rect(key: string, w: number, h: number, draw: Draw): [number, number, number, number] {
-    const hit = this.rects.get(key);
-    if (hit) return hit;
-    if (this.x + w + 4 > this.size) {
-      this.y += this.rowH + 4;
+  /** Draws the picture and returns its place, or null when the page has no room left. */
+  place(w: number, h: number, draw: Draw): Uv | null {
+    const wrap = this.x + w + 4 > SHEET;
+    const y = wrap ? this.y + this.rowH + 4 : this.y;
+    if (y + h + 4 > SHEET) return null;
+    if (wrap) {
+      this.y = y;
       this.x = this.rowH = 0;
     }
-    if (this.y + h + 4 > this.size) throw new Error('Print sheet is full');
     const g = this.canvas.getContext('2d')!;
     g.save();
     g.translate(this.x + 2, this.y + 2);
@@ -84,33 +87,54 @@ export class PrintSheet {
     g.clip();
     draw(g, w, h);
     g.restore();
-    const s = this.size;
-    const r: [number, number, number, number] = [(this.x + 2.5) / s, 1 - (this.y + 1.5 + h) / s, (this.x + 1.5 + w) / s, 1 - (this.y + 2.5) / s];
+    const r: Uv = [(this.x + 2.5) / SHEET, 1 - (this.y + 1.5 + h) / SHEET, (this.x + 1.5 + w) / SHEET, 1 - (this.y + 2.5) / SHEET];
     this.x += w + 4;
     this.rowH = Math.max(this.rowH, h);
-    this.rects.set(key, r);
     return r;
+  }
+}
+
+/** Everything printed in the shop: labels, posters, packaging and screens. One or two meshes per page. */
+export class PrintSheet {
+  private pages: Page[] = [];
+  private known = new Map<string, { page: Page; uv: Uv }>();
+
+  private find(key: string, w: number, h: number, draw: Draw): { page: Page; uv: Uv } {
+    const hit = this.known.get(key);
+    if (hit) return hit;
+    for (const page of [...this.pages, null]) {
+      const p = page ?? new Page();
+      if (!page) this.pages.push(p);
+      const uv = p.place(w, h, draw);
+      if (!uv) continue;
+      const entry = { page: p, uv };
+      this.known.set(key, entry);
+      return entry;
+    }
+    throw new Error(`Print "${key}" is larger than a page`);
   }
 
   /** A printed rectangle facing +z before rotation (YXZ order). The same key reuses the same picture. */
   face(key: string, pxW: number, pxH: number, draw: Draw, w: number, h: number, x: number, y: number, z: number, o: { rx?: number; ry?: number; rz?: number; lit?: boolean; round?: boolean } = {}): void {
-    const r = this.rect(key, pxW, pxH, draw);
+    const { page, uv: r } = this.find(key, pxW, pxH, draw);
     const g: THREE.BufferGeometry = o.round ? new THREE.CircleGeometry(0.5, 40).scale(w, h, 1) : new THREE.PlaneGeometry(w, h);
     const uv = g.getAttribute('uv') as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, r[0] + uv.getX(i) * (r[2] - r[0]), r[1] + uv.getY(i) * (r[3] - r[1]));
     g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0, 'YXZ')).setPosition(x, y, z));
-    (o.lit ? this.lit : this.paper).push(g);
+    (o.lit ? page.lit : page.paper).push(g);
   }
 
   /** Hands the collected quads over to the shop's static batches. */
   flush(add: (g: THREE.BufferGeometry, m: THREE.Material, cast?: boolean) => void): void {
-    const t = new THREE.CanvasTexture(this.canvas);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    const paper = new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 });
-    const lit = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.35, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.85 });
-    for (const g of this.paper) add(g, paper, false);
-    for (const g of this.lit) add(g, lit, false);
+    for (const { canvas, paper, lit } of this.pages) {
+      const t = new THREE.CanvasTexture(canvas);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      const print = new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 });
+      const glow = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.35, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.85 });
+      for (const g of paper) add(g, print, false);
+      for (const g of lit) add(g, glow, false);
+    }
   }
 }
 
