@@ -11,6 +11,7 @@ import type { CustomerDialog } from '../ui/customerDialog';
 import type { AudioManager } from './audio';
 import type { CarryController } from './carry';
 import type { InteractionSystem } from './interaction';
+import { Person } from './models/person';
 
 export interface JobDeps {
   state: SaveGame;
@@ -38,7 +39,8 @@ type NpcMode = 'entering' | 'waiting' | 'leaving';
 
 /** Customers: arrivals, the walking NPC, the offer / pickup dialogs, quotes, payout. Rules live in sim/jobs. */
 export class JobController {
-  private npc: THREE.Group | null = null;
+  private npc: Person | null = null;
+  private camera: THREE.Object3D | undefined;
   private npcMode: NpcMode = 'waiting';
 
   constructor(private d: JobDeps) {
@@ -62,17 +64,16 @@ export class JobController {
 
   // ---- customer figure ---------------------------------------------------
 
+  /** The figure of a customer; the same customer always looks the same. */
+  makePerson(customer: Job['customer']): Person {
+    return new Person(customer);
+  }
+
   private spawnNpc(job: Job, x: number, z: number, mode: NpcMode): void {
     this.removeNpc();
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.9, 4, 10), new THREE.MeshStandardMaterial({ color: job.customer.color, roughness: 0.8 }));
-    body.position.y = 0.8;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshStandardMaterial({ color: 0xe0b896, roughness: 0.8 }));
-    head.position.y = 1.62;
-    body.castShadow = head.castShadow = true;
-    g.add(body, head);
-    g.position.set(x, 0, z);
-    this.d.scene.add(g);
+    const g = this.makePerson(job.customer);
+    g.place(x, z, mode === 'waiting' ? Math.PI : Math.atan2(COUNTER_SPOT.x - x, COUNTER_SPOT.y - z));
+    this.d.scene.add(g.group);
     this.npc = g;
     this.npcMode = mode;
     if (mode === 'waiting') this.registerTalk();
@@ -83,7 +84,7 @@ export class JobController {
     this.d.interaction.register({
       id: 'customer',
       name: this.d.state.job ? this.d.state.job.customer.name : 'Customer',
-      object: this.npc,
+      object: this.npc.group,
       range: 3.2,
       modes: ['fps'],
       actions: [{ key: 'E', label: 'Talk', modes: ['fps'], run: () => this.talk() }],
@@ -93,14 +94,8 @@ export class JobController {
   private removeNpc(): void {
     if (!this.npc) return;
     this.d.interaction.unregister('customer');
-    this.d.scene.remove(this.npc);
-    this.npc.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) {
-        m.geometry.dispose();
-        (m.material as THREE.Material).dispose();
-      }
-    });
+    this.d.scene.remove(this.npc.group);
+    this.npc.dispose();
     this.npc = null;
   }
 
@@ -111,17 +106,31 @@ export class JobController {
   }
 
   private walk(dt: number, tx: number, tz: number): boolean {
-    const n = this.npc!;
-    const dx = tx - n.position.x;
-    const dz = tz - n.position.z;
+    const p = this.npc!.group.position;
+    const dx = tx - p.x;
+    const dz = tz - p.z;
     const dist = Math.hypot(dx, dz);
     if (dist < 0.05) return true;
-    const step = Math.min(dist, SPEED * dt);
-    n.position.x += (dx / dist) * step;
-    n.position.z += (dz / dist) * step;
-    n.rotation.y = Math.atan2(dx, dz);
-    n.position.y = Math.abs(Math.sin(performance.now() / 160)) * 0.03;
+    // Turn first, then walk: nobody slides sideways
+    const off = this.npc!.turnTo(Math.atan2(dx, dz), dt);
+    const step = Math.min(dist, SPEED * dt * Math.max(0, 1 - off / 1.2));
+    p.x += (dx / dist) * step;
+    p.z += (dz / dist) * step;
     return step >= dist;
+  }
+
+  /** Waiting customers face the counter, or the player when they are being talked to from another side. */
+  private face(dt: number): void {
+    const n = this.npc!;
+    this.camera ??= this.d.scene.children.find((o) => (o as THREE.Camera).isCamera);
+    const eye = this.npcMode === 'waiting' ? this.camera?.position ?? null : null;
+    if (eye) {
+      const p = n.group.position;
+      const to = Math.atan2(eye.x - p.x, eye.z - p.z);
+      const front = Math.cos(to - Math.PI) > -0.1; // player roughly on the counter side
+      n.turnTo(this.d.dialog.visible || !front ? to : Math.PI, dt, 5);
+    }
+    n.update(dt, eye);
   }
 
   // ---- per-frame ----------------------------------------------------------
@@ -159,11 +168,10 @@ export class JobController {
     if (this.npc) {
       if (this.npcMode === 'entering' && this.walk(dt, COUNTER_SPOT.x, COUNTER_SPOT.y)) {
         this.npcMode = 'waiting';
-        this.npc.rotation.y = Math.PI;
-        this.npc.position.y = 0;
         this.registerTalk();
         this.d.audio.bell();
       } else if (this.npcMode === 'leaving' && this.walk(dt, DOOR.x, DOOR.y)) this.removeNpc();
+      if (this.npc) this.face(dt);
     }
     if (this.npc) return;
     const job = s.job;
@@ -198,6 +206,7 @@ export class JobController {
     this.d.dialogOpen(true);
     const dlg = this.d.dialog;
     const c = job.customer;
+    this.npc?.talk();
     if (job.state === 'offered') {
       dlg.show(c.name, c.color, `${job.symptom} Can you take a look?`, [
         { label: 'Accept job', run: () => this.accept() },
