@@ -41,7 +41,8 @@ export class BuildView {
   private partMeshes: THREE.Object3D[] = [];
   private slotProxies: THREE.Object3D[] = [];
   private fastenerProxies: THREE.Object3D[] = [];
-  private thumbProxies: THREE.Object3D[] = [];
+  /** Screws on the outer metal (side panel, PSU, card bracket, rear and top fans): reachable with the side panel on. */
+  private outsideProxies: THREE.Object3D[] = [];
   private raycaster = new THREE.Raycaster();
   private fastenerPos = new Map<string, FastenerDef>();
   private visuals = new Map<string, Visual>();
@@ -127,7 +128,7 @@ export class BuildView {
       proxy.userData['fastenerId'] = f.id;
       this.content.add(proxy);
       this.fastenerProxies.push(proxy);
-      if (f.type === 'thumb') this.thumbProxies.push(proxy);
+      if (f.type === 'thumb' || f.axis[1] > 0 || (f.axis[2] < 0 && f.pos[2] <= -this.machine.dims.d / 2)) this.outsideProxies.push(proxy);
     }
   }
 
@@ -139,7 +140,7 @@ export class BuildView {
     this.partMeshes = [];
     this.slotProxies = [];
     this.fastenerProxies = [];
-    this.thumbProxies = [];
+    this.outsideProxies = [];
     this.fastenerPos.clear();
     this.visuals.clear();
     this.progressId = null;
@@ -153,7 +154,7 @@ export class BuildView {
     this.raycaster.far = 14;
     this.group.updateWorldMatrix(true, true);
     // Fasteners are tiny: snap to the one closest to the aim line (generous, angle-based) instead of needing a pixel-perfect hit
-    const snap = this.nearestFastener(ray, panelClosed ? this.thumbProxies : this.fastenerProxies);
+    const snap = this.nearestFastener(ray, panelClosed ? this.outsideProxies : this.fastenerProxies);
     const cab = panelClosed ? undefined : this.raycaster.intersectObjects(this.cables.proxies, false)[0];
     let fast: { object: THREE.Object3D; distance: number } | undefined = snap ? { object: snap.obj, distance: snap.dist } : undefined;
     if (cab && (!fast || cab.distance < fast.distance - 0.02)) fast = cab;

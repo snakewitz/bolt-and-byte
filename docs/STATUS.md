@@ -19,7 +19,8 @@
 - v0.17.4: PSU, expansion-bracket and side-panel screws now sit on the visible outer rear plate (they were hidden inside the case); duplicate decor screws removed.
 - v0.18.0: visual quality pass, part 1. `gfx.ts` (studio reflections + GTAO contact shadows, off on Low quality), `geo.ts` (bevelled boxes), `surfaces.ts` (shared wood/metal/plastic materials), `tests/look.mjs` (full-quality screenshots). Real models for parcel, cables, USB sticks, PC tower, keyboard, mouse, monitor, workbench, lamp, power strip, cable bins, USB drawer, stock crate. Smoke runs on Low quality for speed.
 - v0.18.1: quality pass, part 2. Customers are real figures (`models/person.ts` + `models/person/`: one skinned mesh, fixed look per name, walk/idle/blink/talk animation); inline SVG icons (`ui/icons.ts`) replace the emojis; the customer dialog no longer covers the face.
-- Quality pass queue: boards/CPU/RAM/GPU, case/PSU/coolers/drives/screws, shop interior.
+- v0.18.2: quality pass, part 3. New mainboards (`models/board*.ts`), graphics cards (`gpu*.ts`), RAM and CPUs, styled per brand and tier; fan motion blur is visible again (its material was cloned); GPU power sockets 23 mm apart so two plugs fit; AM5 CPUs are LGA. Known: on ITX boards SATA/CPU_FAN/M.2 screw positions overlap the RAM slots (`boardLayouts.ts`).
+- Quality pass queue: case/PSU/coolers/drives/screws, shop interior.
 - TODO: USB drawer polish, CPU/board close-ups.
 
 ## Done (P0 + P1)

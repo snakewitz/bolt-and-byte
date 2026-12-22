@@ -7,7 +7,10 @@ import { buildStorage } from './drives';
 import { buildFan } from './fans';
 import { buildPaste } from './paste';
 import { buildPsu } from './psu';
-import { buildBoard, buildCpu, buildGpu, buildRam } from './pcb';
+import { buildBoard } from './board';
+import { buildGpu } from './gpu';
+import { buildCpu } from './cpu';
+import { buildRam } from './ram';
 
 function build(d: PartDef): THREE.Object3D {
   switch (d.category) {
