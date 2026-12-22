@@ -56,12 +56,12 @@ export function buildMouse(): THREE.Mesh {
   b.add(patch(0.36, 0.52, 0.088, 0.118, 0.0014, 8, 4), button);
   b.add(patch(0.54, 0.7, 0.088, 0.118, 0.0014, 8, 4), button);
   // scroll wheel with ribs
-  const wp = point(0.2, 0.5);
-  b.add(new THREE.TorusGeometry(0.0085, 0.0032, 10, 28), swatch(0x101114, 0.85), 0, wp.y - 0.0045, wp.z, 0, Math.PI / 2);
-  b.cyl(0.0082, 0.0082, 0.0052, swatch(0xb4b9c1, 0.3, 0.9), 0, wp.y - 0.0045, wp.z, 'x', 24);
+  const wp = point(0.27, 0.5);
+  b.add(new THREE.TorusGeometry(0.0085, 0.0032, 10, 28), swatch(0x101114, 0.85), 0, wp.y - 0.0068, wp.z, 0, Math.PI / 2);
+  b.cyl(0.0082, 0.0082, 0.0052, swatch(0xb4b9c1, 0.3, 0.9), 0, wp.y - 0.0068, wp.z, 'x', 24);
   for (let i = 0; i < 20; i++) {
     const a = (i / 20) * Math.PI * 2;
-    b.box(0.0052, 0.0008, 0.0012, swatch(0x2a2d34, 0.7), 0, wp.y - 0.0045 + Math.sin(a) * 0.0116, wp.z + Math.cos(a) * 0.0116, 0, -a + Math.PI / 2);
+    b.box(0.0052, 0.0008, 0.0012, swatch(0x2a2d34, 0.7), 0, wp.y - 0.0068 + Math.sin(a) * 0.0116, wp.z + Math.cos(a) * 0.0116, 0, -a + Math.PI / 2);
   }
   const lp = point(0.74, 0.5);
   b.label('mouse-logo', 48, 48, (g, w, h) => {
