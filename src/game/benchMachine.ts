@@ -6,6 +6,34 @@ import { cloneModel } from './models/kit';
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 
+/** Corner brackets and a case outline that mark the empty build spot. */
+function spotTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 490;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(255,179,71,0.10)';
+  g.fillRect(6, 6, 244, 478);
+  g.strokeStyle = '#ffb347';
+  g.lineWidth = 8;
+  for (const [x, y, sx, sy] of [[8, 8, 1, 1], [248, 8, -1, 1], [8, 482, 1, -1], [248, 482, -1, -1]] as const) {
+    g.beginPath();
+    g.moveTo(x + sx * 46, y);
+    g.lineTo(x, y);
+    g.lineTo(x, y + sy * 46);
+    g.stroke();
+  }
+  g.fillStyle = '#ffd59a';
+  g.textAlign = 'center';
+  g.font = 'bold 30px system-ui, sans-serif';
+  g.fillText('PLACE', 128, 232);
+  g.fillText('CASE HERE', 128, 270);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
 /** The PC on the workbench: an empty build spot, or the installed case with its removable side panel. */
 export class BenchMachine {
   readonly root = new THREE.Group();
@@ -38,8 +66,7 @@ export class BenchMachine {
     this.tilt.add(this.anchor);
     this.fill.visible = false;
     this.tilt.add(this.fill);
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(1, 0.004, 1), new THREE.MeshBasicMaterial({ color: 0x4cc9ff, transparent: true, opacity: 0.14, depthWrite: false }));
-    pad.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 0.004, 1)), new THREE.LineBasicMaterial({ color: 0x4cc9ff })));
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: spotTexture(), transparent: true, depthWrite: false }));
     pad.scale.set(this.dims.w, 1, this.dims.d);
     this.pad = pad;
     this.yawGroup.add(pad);

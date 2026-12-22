@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SHELF } from '../data/shopLayout';
 import { canvasTexture, glow, mat, poster, texMat, type ShopKit } from './shopKit';
 import { ROOM } from './shopRoom';
+import { buildWorkbench } from './models/benchModel';
 
 /** Everything behind the counter: workbench, test station, tool wall, drawers, shelves, desk. */
 export function buildWorkshop(kit: ShopKit): void {
@@ -12,23 +13,7 @@ export function buildWorkshop(kit: ShopKit): void {
   const black = mat(0x0c0d10, 0.4, 0.2);
   const wood = mat(0x5b4636, 0.8);
 
-  // Workbench: dark top, ESD mat, shelf with towers + LED strip, desk lamp
-  const bench = new THREE.Group();
-  group.add(bench);
-  kit.box(3.0, 0.06, 0.9, 2.0, 0.9, -3.0, dark, { collide: true, surface: 'bench', parent: bench });
-  kit.box(2.9, 0.84, 0.8, 2.0, 0.42, -3.0, wood, { collide: true, parent: bench });
-  kit.box(1.9, 0.004, 0.7, 2.3, 0.932, -2.97, mat(0x3b6a8c, 0.9), { cast: false, parent: bench });
-  kit.box(0.5, 0.02, 0.36, 1.3, 0.94, -2.85, mat(0x9aa0a8, 0.35, 0.6), { surface: 'tray', cast: false, parent: bench });
-  const lampMat = mat(0x222222, 0.5, 0.6);
-  kit.box(0.16, 0.02, 0.16, 0.8, 0.94, -3.1, lampMat, { block: true, parent: bench });
-  kit.box(0.02, 0.45, 0.02, 0.8, 1.17, -3.1, lampMat, { block: true, parent: bench });
-  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.14, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0xffc46b, emissive: 0xffb347, emissiveIntensity: 1.2, side: THREE.DoubleSide }));
-  shade.position.set(0.9, 1.42, -3.05);
-  shade.rotation.z = 0.5;
-  bench.add(shade);
-  const lamp = new THREE.PointLight(0xffc27a, 10, 5, 1.8);
-  lamp.position.set(0.95, 1.3, -3.0);
-  bench.add(lamp);
+  const bench = buildWorkbench(kit);
   interactables.push({ id: 'workbench', name: 'Workbench', object: bench });
   // shelf above the bench with PC towers, boxes and RGB strip
   kit.box(2.9, 0.04, 0.34, 2.0, 2.28, -3.3, steel, { cast: false });
