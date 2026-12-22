@@ -36,12 +36,12 @@ export function buildTop(s: Sculpt, l: Look): void {
   const cell = l.top === 'shirt' ? l.fabric : 'cloth';
   if (l.top === 'jacket') {
     const tee = torso({ ...l, top: 'tee' }, -0.005);
-    s.add({ nu: 48, nv: 40, closed: true, color: l.accent, uv, bind: torsoBind, at: tee });
+    s.add({ nu: 32, nv: 20, closed: true, color: l.accent, uv, bind: torsoBind, at: tee });
     collarRing(s, l, tint(l.accent, -0.05).getHex(), 0.005);
     // open front: the shell runs around the back from one zip edge to the other and folds inward there
     const gap = (v: number): number => mix(0.05, 0.075, smooth(0.1, 0.6, v)) + 0.03 * smooth(0.8, 1, v);
     s.add({
-      nu: 72, nv: 44, color: (_u, _v, _p, c) => c.copy(main), uv, bind: torsoBind,
+      nu: 56, nv: 32, color: (_u, _v, _p, c) => c.copy(main), uv, bind: torsoBind,
       at: (u, v, out) => {
         const t = u * 2 - 1;
         const g = gap(v);
@@ -57,7 +57,7 @@ export function buildTop(s: Sculpt, l: Look): void {
       s.tube([on(at, sg * 0.85, 1.05, 0.001), on(at, sg * 0.98, 1.0, 0.001), on(at, sg * 1.1, 0.955, 0.001)], 0.0032, { seg: 8, round: 6, color: deep.getHex(), bind: torsoBind });
     }
     standCollar(s, l, deep);
-  } else s.add({ nu: 60, nv: 48, closed: true, cell, color: (_u, _v, _p, c) => c.copy(main), uv, bind: torsoBind, at });
+  } else s.add({ nu: 48, nv: 36, closed: true, cell, color: (_u, _v, _p, c) => c.copy(main), uv, bind: torsoBind, at });
 
   if (l.top === 'hoodie' || l.top === 'jacket') {
     const gap = l.top === 'jacket' ? 0.05 : 0;

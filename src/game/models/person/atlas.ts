@@ -100,9 +100,12 @@ function drawColor(cell: Cell, g: Ctx): void {
     g.fillStyle = '#f6f3ea';
     g.beginPath();
     g.roundRect(42, 52, 172, 84, 40);
-    g.ellipse(68, 134, 27, 40, 0.4, 0, 7);
-    g.ellipse(188, 134, 27, 40, -0.4, 0, 7);
     g.fill();
+    for (const [x, tilt] of [[68, 0.4], [188, -0.4]] as const) {
+      g.beginPath();
+      g.ellipse(x, 128, 27, 42, tilt, 0, 7);
+      g.fill();
+    }
     g.fillStyle = '#23262e';
     g.fillRect(74, 73, 13, 42);
     g.fillRect(59.5, 87.5, 42, 13);

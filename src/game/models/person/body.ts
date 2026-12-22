@@ -92,7 +92,7 @@ export function buildArms(s: Sculpt, l: Look): void {
       ring(x - 0.036, -0.007, 1.44, 0.001),
     ], 2.1);
     s.add({
-      nu: 24, nv: long ? 60 : 30, closed: true, cell: l.top === 'shirt' ? l.fabric : 'cloth', bind: armBind, uv: (u, _v, p) => [u * 0.5, (p.y - 0.86) / 0.62], color: (_u, _v, _p, c) => c.copy(sleeve),
+      nu: 18, nv: long ? 44 : 18, closed: true, cell: l.top === 'shirt' ? l.fabric : 'cloth', bind: armBind, uv: (u, _v, p) => [u * 0.5, (p.y - 0.86) / 0.62], color: (_u, _v, _p, c) => c.copy(sleeve),
       at: (u, v, out) => {
         shape(u, v, out);
         const a = (u - 0.5) * Math.PI * 2;
@@ -153,7 +153,7 @@ export function buildLegs(s: Sculpt, l: Look): void {
       ring(hx, 0, 0.49, 0.054 * m, 0.058 * m), ring(hx * 0.985, 0, 0.68, 0.068 * m + f * 0.003, 0.074 * m), ring(hx * 0.95, -0.002, 0.82, 0.077 * m + f * 0.005, 0.086 * m), ring(hx * 0.95, -0.004, 0.93, 0.07 * m, 0.08 * m),
     ], 2.15);
     s.add({
-      nu: 26, nv: 64, closed: true, cell, color, uv: (u, _v, p) => [u * 0.6, (p.y - 0.05) / 1],
+      nu: 20, nv: 44, closed: true, cell, color, uv: (u, _v, p) => [u * 0.6, (p.y - 0.05) / 1],
       bind: (p) => (p.y > 0.7 ? [B.thigh, B.hips, 0.85 * smooth(0.82, 0.94, p.y)] : [B.thigh, B.shin, smooth(0.54, 0.44, p.y)]),
       at: (u, v, out) => {
         leg(u, v, out);
@@ -187,10 +187,10 @@ function shoe(s: Sculpt, l: Look, x: number): void {
   const o = { bind: (p: THREE.Vector3): Bind => [B.foot, B.shin, 0.4 * smooth(0.09, 0.12, p.y)] };
   const r = (y: number, w: number, front: number, back: number): Ring => ({ y, w, f: front, b: back, x, z: 0 });
   const sole = formal ? 0x2a1d16 : 0xf1efe8;
-  s.add({ nu: 36, nv: 12, closed: true, cell: 'flat', color: (_u, v, _p, c) => c.set(!formal && v > 0.52 && v < 0.62 ? 0xb9b5aa : sole), ...o, at: loft([r(0.001, 0.001, 0.001, 0.001), r(0.001, 0.043, 0.176, 0.066), r(0.006, 0.047, 0.187, 0.071), r(0.016, 0.0478, 0.189, 0.072), r(0.027, 0.0478, 0.188, 0.072), r(0.03, 0.044, 0.18, 0.066)], 2.5) });
+  s.add({ nu: 28, nv: 10, closed: true, cell: 'flat', color: (_u, v, _p, c) => c.set(!formal && v > 0.52 && v < 0.62 ? 0xb9b5aa : sole), ...o, at: loft([r(0.001, 0.001, 0.001, 0.001), r(0.001, 0.043, 0.176, 0.066), r(0.006, 0.047, 0.187, 0.071), r(0.016, 0.0478, 0.189, 0.072), r(0.027, 0.0478, 0.188, 0.072), r(0.03, 0.044, 0.18, 0.066)], 2.5) });
   const main = new THREE.Color(l.shoes);
   const upper = loft([r(0.026, 0.0445, 0.182, 0.067), r(0.038, 0.0455, 0.181, 0.068), r(0.054, 0.0445, 0.166, 0.067), r(0.068, 0.043, 0.125, 0.065), r(0.082, 0.041, 0.085, 0.062), r(0.1, 0.039, 0.062, 0.06), r(0.108, 0.036, 0.056, 0.057), r(0.098, 0.031, 0.05, 0.05)], 2.35);
-  s.add({ nu: 40, nv: 24, closed: true, cell: 'leather', ...o, at: upper, color: (u, v, p, c) => c.copy(main).multiplyScalar(!formal && p.z > 0.135 + 0.6 * (p.x - x) ** 2 ? 0.86 : u < 0.06 || u > 0.94 ? 0.8 : v > 0.93 ? 0.5 : 1) });
+  s.add({ nu: 28, nv: 16, closed: true, cell: 'leather', ...o, at: upper, color: (u, v, p, c) => c.copy(main).multiplyScalar(!formal && p.z > 0.135 + 0.6 * (p.x - x) ** 2 ? 0.86 : u < 0.06 || u > 0.94 ? 0.8 : v > 0.93 ? 0.5 : 1) });
   // laces across the instep
   const lace = formal ? 0x1d1410 : l.shoes > 0xd00000 ? 0xffffff : 0xefece4;
   for (let i = 0; i < 4; i++) {

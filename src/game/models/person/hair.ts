@@ -35,7 +35,7 @@ export function buildHair(s: Sculpt, h: HeadShape, l: Look): void {
   const dark = tint(l.hair, -0.05);
   const long = l.style === 'bob' || l.style === 'long';
   s.add({
-    nu: 96, nv: 44, closed: true, cell: 'hair', bind: B.head,
+    nu: 76, nv: 32, closed: true, cell: 'hair', bind: B.head,
     uv: (u, v, p) => [Math.abs((st.across(p.x / HEAD.h, (p.y - HEAD.chin) / HEAD.h, (u - 0.5) * Math.PI * 2) * 1.6) % 1), v],
     color: (u, _v, p, c) => {
       const x = p.x / HEAD.h;
@@ -105,7 +105,7 @@ function curtain(s: Sculpt, h: HeadShape, l: Look, base: THREE.Color, light: THR
   };
   const color = (u: number, _v: number, _p: THREE.Vector3, c: THREE.Color): void => void c.copy(base).lerp(Math.sin(u * 150) > 0 ? light : dark, 0.35);
   const uv = (u: number, v: number): [number, number] => [(u * 1.99) % 1, v];
-  s.add({ nu: 72, nv: 26, cell: 'hair', bind, color, uv, at: surf(false) });
+  s.add({ nu: 56, nv: 18, cell: 'hair', bind, color, uv, at: surf(false) });
   s.add({ nu: 36, nv: 12, cell: 'hair', bind, color: (_u, _v, _p, c) => c.copy(dark).multiplyScalar(0.6), uv, at: surf(true), flip: true });
 }
 
@@ -148,7 +148,7 @@ function cap(s: Sculpt, h: HeadShape, color: number): void {
   };
   const seam = (a: number): number => Math.max(...[0, 60, 120, 180].map((d) => gauss(Math.abs(a) / DEG - d, 1.6)));
   s.add({
-    nu: 96, nv: 22, closed: true, bind: B.head, color: (u, _v, _p, c) => c.set(color).multiplyScalar(1 - 0.35 * seam((u - 0.5) * 2 * Math.PI)),
+    nu: 72, nv: 16, closed: true, bind: B.head, color: (u, _v, _p, c) => c.set(color).multiplyScalar(1 - 0.35 * seam((u - 0.5) * 2 * Math.PI)),
     at: (u, v, out) => {
       const a = (u - 0.5) * Math.PI * 2;
       const low = 0.665 - 0.05 * smooth(60, 170, Math.abs(a) / DEG);
