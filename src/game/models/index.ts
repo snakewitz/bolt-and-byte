@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import type { PartDef } from '../../sim/parts/types';
 import { buildCaseItem } from './caseModel';
 import { cloneModel } from './kit';
-import { buildCooler, buildStorage, buildFan, buildPaste } from './misc';
+import { buildCooler } from './coolers';
+import { buildStorage } from './drives';
+import { buildFan } from './fans';
+import { buildPaste } from './paste';
 import { buildPsu } from './psu';
 import { buildBoard, buildCpu, buildGpu, buildRam } from './pcb';
 
