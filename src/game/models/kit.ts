@@ -70,6 +70,7 @@ export function cloneModel(src: THREE.Object3D): THREE.Object3D {
   c.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
+    if (mesh.material === fanBlurMat) return; // shared on purpose: its opacity follows the fan speed
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => m.clone()) : mesh.material.clone();
   });
   return c;
@@ -79,7 +80,7 @@ export function disposeClone(o: THREE.Object3D): void {
   o.traverse((n) => {
     const mesh = n as THREE.Mesh;
     if (!mesh.isMesh) return;
-    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) m.dispose();
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (m !== fanBlurMat) m.dispose();
   });
 }
 

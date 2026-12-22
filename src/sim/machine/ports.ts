@@ -86,7 +86,7 @@ export function portsFor(m: MachineState, parts: Parts): PortDef[] {
   if (gpu && gpu.category === 'gpu' && gs) {
     const [len, th, hh] = gpu.size;
     const center = add(gs.pos, -0.0235, -th / 2 + 0.004, len / 2 - 0.0515);
-    gpu.power.forEach((p, i) => out.push({ id: `gpu:pwr-${i}`, type: p === '8pin' ? 'pcie8' : p === '6pin' ? 'pcie6' : 'hpwr', side: 'dst', label: `Graphics card power ${i + 1} (${p})`, pos: add(center, -(hh / 2 + 0.01), 0, len / 2 - 0.03 - i * 0.018), axis: [-1, 0, 0] }));
+    gpu.power.forEach((p, i) => out.push({ id: `gpu:pwr-${i}`, type: p === '8pin' ? 'pcie8' : p === '6pin' ? 'pcie6' : 'hpwr', side: 'dst', label: `Graphics card power ${i + 1} (${p})`, pos: add(center, -(hh / 2 + 0.01), 0, len / 2 - 0.03 - i * 0.023), axis: [-1, 0, 0] }));
   }
   for (const s of slots) {
     const def = mountedDef(m, parts, s.id);

@@ -114,12 +114,12 @@ export function buildGpu(d: GpuDef): THREE.Group {
   // ---------- power sockets on the top edge, exactly under the plugs ----------
   const pw = new Plan();
   d.power.forEach((t, i) => {
-    const x = X1 - 30 - i * 18;
+    const x = X1 - 30 - i * 23;
     if (t === '12vhpwr') powerSocket(pw, 6, 2, x, 0, 12.5, 0, null, 3);
     else powerSocket(pw, t === '6pin' ? 3 : 4, 2, x, 0, 12.5, 0, null);
   });
   if (d.power.length) {
-    const n = d.power.length, x = X1 - 30 - (n - 1) * 9, w = n * 18 + 8;
+    const n = d.power.length, x = X1 - 30 - (n - 1) * 11.5, w = n * 23 + 3;
     p.b.merge(pw.b, 0, 0, (Z - 1.5) * MM, Math.PI / 2);
     p.b.box(w * MM, 0.0165, 0.005, st.body, x * MM, 0, (Z - 0.8) * MM, 0.0012);
     p.b.box(14 * MM, 0.0015, 0.02, pcb, x * MM, (pcbY - 2) * MM, (Z - 10) * MM);
