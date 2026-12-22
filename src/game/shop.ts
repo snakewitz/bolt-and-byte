@@ -192,7 +192,7 @@ export function buildShop(): Shop {
   const hemi = new THREE.HemisphereLight(0xdfeaff, 0x8a7560, 1.0);
   group.add(hemi);
   for (const [x, z] of [[-2, -1.2], [2, -1.2], [-2, 3.2], [2, 3.2]] as const) {
-    const pl = new THREE.PointLight(0xfff0d8, 12, 10, 1.6);
+    const pl = new THREE.PointLight(0xffeccf, 8, 10, 1.6);
     pl.position.set(x, height - 0.3, z);
     group.add(pl);
   }

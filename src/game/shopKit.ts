@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softBox } from './geo';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Aabb, Surface } from '../sim/world/placement';
 import type { Collider } from './player';
@@ -19,6 +20,10 @@ export interface BoxOpts {
   occlude?: boolean;
   /** Rotation around Y (visual only; colliders stay axis aligned). */
   ry?: number;
+  /** Edge radius (default: small bevel). */
+  r?: number;
+  /** Texture tile size in meters (world-scale UVs), for the materials in surfaces.ts. */
+  tile?: number;
 }
 
 export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat?: [number, number]): THREE.CanvasTexture {
@@ -68,7 +73,7 @@ export class ShopKit {
     const cast = o.cast ?? true;
     const occlude = o.occlude !== false;
     if (o.parent) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      const mesh = new THREE.Mesh(softBox(w, h, d, o), m);
       mesh.position.set(x, y, z);
       mesh.rotation.y = o.ry ?? 0;
       mesh.castShadow = cast;
@@ -76,7 +81,7 @@ export class ShopKit {
       o.parent.add(mesh);
       if (occlude) this.occluders.push(mesh);
     } else {
-      const g = new THREE.BoxGeometry(w, h, d);
+      const g = softBox(w, h, d, o);
       if (o.ry) g.rotateY(o.ry);
       g.translate(x, y, z);
       const key = `${m.uuid}:${cast ? 1 : 0}:${occlude ? 1 : 0}`;
@@ -89,6 +94,14 @@ export class ShopKit {
       this.blockers.push({ min: { x: x - w / 2, y: y - h / 2, z: z - d / 2 }, max: { x: x + w / 2, y: y + h / 2, z: z + d / 2 } });
     }
     if (o.surface) this.surfaces.push({ id: o.surface, minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y: y + h / 2 });
+  }
+
+  /** Merge any extra static geometry (already placed in room space; needs index, position, normal, uv). */
+  add(g: THREE.BufferGeometry, m: THREE.Material, cast = true): void {
+    const key = `${m.uuid}:${cast ? 1 : 0}:0`;
+    let b = this.batches.get(key);
+    if (!b) this.batches.set(key, (b = { material: m, cast, occlude: false, geos: [] }));
+    b.geos.push(g);
   }
 
   /** A flat textured plane (posters, labels, screens). Never merged, so keep the count low. */

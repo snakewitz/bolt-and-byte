@@ -1,5 +1,6 @@
 import { cableCoil, usbStick } from './models/ports';
 import * as THREE from 'three';
+import { Gfx, studioEnvironment } from './gfx';
 import { ALL_ITEM_KINDS } from '../data/items';
 import { PARTS, getPart } from '../data/parts';
 import { TOOLS } from '../data/tools';
@@ -67,10 +68,10 @@ export interface GameEvents {
 
 type Overlay = 'none' | 'pause' | 'tablet' | 'crate' | 'dialog' | 'monitor' | 'store';
 
-const QUALITY: Record<Quality, { shadowMap: number; pixelRatioCap: number }> = {
-  low: { shadowMap: 1024, pixelRatioCap: 1 },
-  medium: { shadowMap: 2048, pixelRatioCap: 1.5 },
-  high: { shadowMap: 4096, pixelRatioCap: 2 },
+const QUALITY: Record<Quality, { shadowMap: number; pixelRatioCap: number; ao: boolean }> = {
+  low: { shadowMap: 1024, pixelRatioCap: 1, ao: false },
+  medium: { shadowMap: 2048, pixelRatioCap: 1.5, ao: true },
+  high: { shadowMap: 4096, pixelRatioCap: 2, ao: true },
 };
 
 /** Minutes of game time per real second (1 real minute = 12 game minutes). */
@@ -152,6 +153,7 @@ export class Game {
   private pQuat = new THREE.Quaternion();
   private cursor = new THREE.Vector2();
   private overlayClosedAt = 0;
+  private gfx: Gfx;
 
   constructor(private root: HTMLElement) {
     const saved = loadFromSlot(localStorage, 'autosave');
@@ -166,6 +168,8 @@ export class Game {
     root.appendChild(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(this.settings.get().fov, 1, 0.05, 60);
     this.scene.add(this.camera);
+    this.scene.environment = studioEnvironment(this.renderer);
+    this.gfx = new Gfx(this.renderer, this.scene, this.camera);
 
     this.shop = buildShop();
     this.scene.add(this.shop.group);
@@ -708,7 +712,7 @@ export class Game {
     this.hud.setStatus(this.state.money, formatClock(this.state.gameMinutes), dayNumber(this.state.gameMinutes), open);
     this.hud.setCrosshair(this.mode === 'fps' && gameplay && !this.bench.busy);
 
-    this.renderer.render(this.scene, this.camera);
+    this.gfx.render();
     this.debug.update(this.loop.fps, this.renderer);
 
     this.autosaveTimer += dt;
@@ -800,6 +804,7 @@ export class Game {
   private applySettings(s: Settings): void {
     const q = QUALITY[s.quality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatioCap) * s.renderScale);
+    this.gfx.setEnabled(q.ao);
     this.shop.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     this.shop.sun.shadow.map?.dispose();
     this.shop.sun.shadow.map = null;
@@ -815,6 +820,7 @@ export class Game {
     const w = this.root.clientWidth || window.innerWidth;
     const h = this.root.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.gfx.resize(w, h);
     // HUD scales with the browser window so it reads well on small and big screens
     document.documentElement.style.setProperty('--ui', String(Math.max(0.85, Math.min(1.6, Math.min(w / 1280, h / 720)))));
     this.renderer.domElement.style.width = '100%';
@@ -914,7 +920,7 @@ export class Game {
       for (const f of job.faults) repairFault(f, this.state.build, this.state.parts, () => `p${this.state.nextId++}`);
       this.build.invalidate();
     },
-    renderInfo: (): { calls: number; triangles: number; geometries: number; textures: number } => ({ calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles, geometries: this.renderer.info.memory.geometries, textures: this.renderer.info.memory.textures }),
+    renderInfo: (): { calls: number; triangles: number; geometries: number; textures: number } => ({ ...this.gfx.sceneStats, geometries: this.renderer.info.memory.geometries, textures: this.renderer.info.memory.textures }),
     buildAllModels: (): number => Object.values(PARTS).filter((p) => !!this.models.get(p)).length,
     openShop: (): void => this.openShop(),
     openBox: (): void => this.openBox(),

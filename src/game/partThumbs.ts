@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { studioEnvironment } from './gfx';
 import type { PartDef } from '../sim/parts/types';
 import type { PartModels } from './models';
 
@@ -13,7 +14,7 @@ export class PartThumbs {
   private cache = new Map<string, string>();
 
   constructor(private models: PartModels) {
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6));
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 0.7));
     const key = new THREE.DirectionalLight(0xffffff, 2.6);
     key.position.set(1, 2, 1.5);
     this.scene.add(key);
@@ -28,6 +29,8 @@ export class PartThumbs {
       this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
       this.renderer.setSize(W, H, false);
       this.renderer.setClearColor(0x000000, 0);
+      this.scene.environment = studioEnvironment(this.renderer);
+      this.scene.environmentIntensity = 0.7;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     }
     return this.renderer;

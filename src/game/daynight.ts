@@ -16,7 +16,8 @@ export function applyDaylight(minutes: number, shop: Shop, scene: THREE.Scene): 
   shop.sun.intensity = 0.05 + 2.6 * d;
   shop.sun.color.copy(SUN_LOW).lerp(SUN_DAY, Math.min(1, d * 1.6));
   shop.sun.position.y = 1.5 + 4 * d;
-  shop.hemi.intensity = 0.28 + 0.75 * d;
+  shop.hemi.intensity = 0.06 + 0.2 * d;
+  scene.environmentIntensity = 0.12 + 0.2 * d;
   shop.windowMat.emissive.copy(WIN_NIGHT).lerp(WIN_DAY, d);
   shop.windowMat.color.copy(shop.windowMat.emissive);
   shop.windowMat.emissiveIntensity = 0.35 + 0.55 * d;

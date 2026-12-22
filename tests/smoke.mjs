@@ -38,6 +38,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
+  // Software rendering is slow: the functional run uses low quality, tests/look.mjs covers the full-quality picture
+  await page.addInitScript(() => localStorage.setItem('bolt-and-byte:settings', JSON.stringify({ quality: 'low' })));
   await page.goto(url + '?flags=-testPc', { waitUntil: 'load' });
   await page.waitForFunction(() => window.__game && window.__game.ready === true, null, { timeout: 30000 });
   mkdirSync('tests/out', { recursive: true });

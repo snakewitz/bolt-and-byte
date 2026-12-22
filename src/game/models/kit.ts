@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { softBox } from '../geo';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** Small helpers for building procedural part models. Native pose: lying flat, centered on its size box. */
@@ -14,7 +15,7 @@ export function mat(color: number, rough = 0.6, metal = 0.1, emissive = 0): Mat 
 }
 
 export function box(parent: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  const mesh = new THREE.Mesh(softBox(w, h, d, { r: Math.min(0.0016, Math.min(w, h, d) * 0.2) }), m);
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
