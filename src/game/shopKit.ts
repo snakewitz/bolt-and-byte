@@ -26,6 +26,9 @@ export interface BoxOpts {
   tile?: number;
 }
 
+const hidden = new THREE.MeshBasicMaterial({ visible: false });
+const unitBox = new THREE.BoxGeometry(1, 1, 1);
+
 export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat?: [number, number]): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = w;
@@ -89,6 +92,21 @@ export class ShopKit {
       if (!b) this.batches.set(key, (b = { material: m, cast, occlude, geos: [] }));
       b.geos.push(g);
     }
+    this.volume(w, h, d, x, y, z, o);
+  }
+
+  /** Invisible gameplay volume: collider / blocker / surface / hit box of furniture that is modelled elsewhere. */
+  ghost(w: number, h: number, d: number, x: number, y: number, z: number, o: BoxOpts = {}): void {
+    const m = new THREE.Mesh(unitBox, hidden);
+    m.scale.set(w, h, d);
+    m.position.set(x, y, z);
+    if (o.parent) o.parent.add(m);
+    else m.updateMatrixWorld();
+    if (o.occlude !== false) this.occluders.push(m);
+    this.volume(w, h, d, x, y, z, o);
+  }
+
+  private volume(w: number, h: number, d: number, x: number, y: number, z: number, o: BoxOpts): void {
     if (o.collide) this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
     if (o.collide || o.block || o.surface) {
       this.blockers.push({ min: { x: x - w / 2, y: y - h / 2, z: z - d / 2 }, max: { x: x + w / 2, y: y + h / 2, z: z + d / 2 } });
