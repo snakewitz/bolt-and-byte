@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ItemKindDef, ItemState } from '../sim/world/placement';
+import { itemModel } from './models/items';
 
 interface Tween {
   pos: THREE.Vector3;
@@ -8,55 +9,21 @@ interface Tween {
   keep: boolean;
 }
 
-/** Creates and animates the 3D meshes for carriable items (placeholder boxes in Phase 1). */
+/** Creates and animates the 3D meshes for carriable items. */
 export class ItemsView {
   readonly root = new THREE.Group();
   private meshes = new Map<string, THREE.Group>();
   private tweens = new Map<string, Tween>();
-  private textures = new Map<string, THREE.CanvasTexture>();
 
   constructor(private kinds: Record<string, ItemKindDef>, private modelFor: (kindId: string) => THREE.Object3D | null = () => null) {}
-
-  private labelTexture(kind: ItemKindDef): THREE.CanvasTexture {
-    const cached = this.textures.get(kind.id);
-    if (cached) return cached;
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const g = c.getContext('2d')!;
-    const hex = `#${kind.color.toString(16).padStart(6, '0')}`;
-    g.fillStyle = hex;
-    g.fillRect(0, 0, 128, 128);
-    g.fillStyle = 'rgba(255,255,255,0.18)';
-    g.fillRect(0, 52, 128, 24);
-    g.fillStyle = 'rgba(0,0,0,0.55)';
-    g.font = 'bold 20px system-ui, sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(kind.label, 64, 65);
-    g.strokeStyle = 'rgba(0,0,0,0.35)';
-    g.lineWidth = 4;
-    g.strokeRect(2, 2, 124, 124);
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    this.textures.set(kind.id, t);
-    return t;
-  }
 
   add(state: ItemState): THREE.Group {
     const kind = this.kinds[state.kind];
     if (!kind) throw new Error(`Unknown item kind ${state.kind}`);
     const g = new THREE.Group();
-    const model = this.modelFor(state.kind);
-    const mesh = model ?? new THREE.Mesh(
-      new THREE.BoxGeometry(...kind.size),
-      new THREE.MeshStandardMaterial({ map: this.labelTexture(kind), roughness: kind.id === 'pc-tower' ? 0.4 : 0.85, metalness: kind.id === 'pc-tower' ? 0.3 : 0 }),
-    );
-    if (!model) {
-      const bm = mesh as THREE.Mesh;
-      bm.castShadow = true;
-      bm.receiveShadow = true;
-    }
-    g.add(mesh);
+    const model = itemModel(state.kind) ?? this.modelFor(state.kind);
+    if (!model) throw new Error(`No model for item kind ${state.kind}`);
+    g.add(model);
     g.position.set(state.x, state.y, state.z);
     g.rotation.y = state.rotY;
     g.userData['itemId'] = state.id;

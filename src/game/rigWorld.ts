@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import { ALL_ITEM_KINDS } from '../data/items';
 import { boardToCase, caseOf, slotsFor } from '../sim/machine/layout';
 import { buildCaseDetail, disposeDetail } from './models/caseDetail';
+import { stickParts } from './models/items';
+import { buildKeyboard } from './models/keyboard';
+import { buildDeskPad, buildMouse } from './models/mouse';
 import { makeBlurMat } from './models/kit';
-import { plugModel, socketModel, usbStick, type PlugType, type SocketType } from './models/ports';
+import { plugModel, socketModel, type PlugType, type SocketType } from './models/ports';
 import type { SaveGame } from '../sim/core/save';
 import { CABLE_LABEL, CABLE_LENGTH, connect, getPort, strandedWires, wireAt, withinReach, type CableKind, type PortDef, type StickKind } from '../sim/rig/wiring';
 import type { AudioManager } from './audio';
@@ -337,19 +340,13 @@ export class RigWorld {
   }
 
   private buildDesk(): void {
-    const kb = new THREE.Group();
-    kb.position.set(1.85, BENCH_Y, -2.84);
-    this.root.add(kb);
-    this.block(kb, 0.36, 0.018, 0.13, 0, 0.009, 0, 0x23262d, 0.6, 0.2);
-    for (let r = 0; r < 4; r++) this.block(kb, 0.33, 0.004, 0.018, 0, 0.02, -0.04 + r * 0.027, 0x3a3e48, 0.5, 0.1);
-    const kbSign = label('KEYBOARD', 0.07, 0.016);
-    kbSign.rotation.x = -Math.PI / 2;
-    kbSign.position.set(0.1, 0.0195, 0.052);
-    kb.add(kbSign);
-    const mouse = new THREE.Group();
-    mouse.position.set(2.07, BENCH_Y, -2.84);
-    this.root.add(mouse);
-    this.block(mouse, 0.062, 0.028, 0.1, 0, 0.014, 0, 0x23262d, 0.5, 0.2);
+    const put = (m: THREE.Object3D, x: number, y: number, z: number): void => {
+      m.position.set(x, y, z);
+      this.root.add(m);
+    };
+    put(buildDeskPad(0.49, 0.29), 1.875, BENCH_Y + 0.004, -2.81);
+    put(buildKeyboard(), 1.84, BENCH_Y + 0.0055, -2.84);
+    put(buildMouse(), 2.075, BENCH_Y + 0.0055, -2.83);
   }
 
   private buildStrip(): void {
@@ -656,10 +653,8 @@ export class RigWorld {
       }
       this.stickKind = want;
       if (want !== 'none' && port) {
-        const color = ALL_ITEM_KINDS[`usb-${want}`]?.color ?? 0x2f6bb0;
-        const m = usbStick(color);
-        m.scale.setScalar(1.15);
-        m.rotation.y = Math.PI / 2;
+        const m = stickParts(`usb-${want}`).build();
+        m.rotation.y = Math.PI / 2; // plug end into the case
         port.add(m);
         this.stick = m;
         this.stickT = 0;
@@ -668,7 +663,7 @@ export class RigWorld {
     if (this.stick) {
       this.stickT = Math.min(1, this.stickT + dt * 5);
       const e = 1 - (1 - this.stickT) * (1 - this.stickT);
-      this.stick.position.set(0, 0, 0.034 + (1 - e) * 0.05);
+      this.stick.position.set(0, 0, 0.0155 + (1 - e) * 0.05);
     }
   }
 
@@ -813,8 +808,8 @@ export class RigWorld {
       strip.obj.add(made.group);
     }
     cord([v(1.85, 1.02, -3.268), v(1.86, 0.945, -3.3), v(2.2, 0.936, -3.38), v(2.7, 0.95, -3.4), v(2.93, 1.08, -3.33), v(2.95, 1.12, -3.398)], 0.0058, CABLE_COLOR.power);
-    cord([v(1.85, 0.943, -2.905), v(1.9, 0.935, -3.05), v(2.08, 0.935, -3.2), v(2.09, 0.945, -3.27), v(2.064, 0.953, -3.29)], 0.0028, 0x15161a);
-    cord([v(2.07, 0.944, -2.89), v(2.06, 0.935, -3.05), v(2.1, 0.936, -3.2), v(2.095, 0.946, -3.25), v(2.064, 0.953, -3.27)], 0.0028, 0x15161a);
+    cord([v(1.84, 0.95, -2.915), v(1.84, 0.948, -2.94), v(1.89, 0.938, -3.05), v(2.08, 0.935, -3.2), v(2.09, 0.945, -3.27), v(2.064, 0.953, -3.29)], 0.0028, 0x15161a);
+    cord([v(2.075, 0.944, -2.893), v(2.075, 0.943, -2.92), v(2.06, 0.938, -3.05), v(2.1, 0.936, -3.2), v(2.095, 0.946, -3.25), v(2.064, 0.953, -3.27)], 0.0028, 0x15161a);
     for (const z of [-0.07, -0.05]) this.block(this.root, 0.026, 0.007, 0.015, 2.015 + 0.012, 0.9525, -3.22 + z, 0x15161a, 0.6, 0.1);
   }
 

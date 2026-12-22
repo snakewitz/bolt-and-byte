@@ -1,7 +1,7 @@
 import type { ItemKindDef } from '../sim/world/placement';
 import { PART_ITEM_KINDS } from './parts';
 
-/** Placeholder carriable items for Phase 1 (real parts arrive in Phase 2). */
+/** Carriable items that are not PC parts (models: `src/game/models/items.ts`). */
 export const ITEM_KINDS: Record<string, ItemKindDef> = {
   'delivery-box': { id: 'delivery-box', name: 'Delivery box', label: 'DELIVERY', size: [0.45, 0.3, 0.35], weight: 3.5, twoHanded: false, color: 0xb5885b },
   'cable-power': { id: 'cable-power', name: 'Power cable', label: 'POWER', size: [0.14, 0.05, 0.14], weight: 0.3, twoHanded: false, color: 0x2a2a2e },
@@ -13,5 +13,5 @@ export const ITEM_KINDS: Record<string, ItemKindDef> = {
   'pc-tower': { id: 'pc-tower', name: 'PC tower', label: 'PC', size: [0.22, 0.48, 0.46], weight: 9, twoHanded: true, color: 0x2b2e35 },
 };
 
-/** Placeholder boxes + every catalog part. */
+/** Everything that can be carried: the items above + every catalog part. */
 export const ALL_ITEM_KINDS: Record<string, ItemKindDef> = { ...ITEM_KINDS, ...PART_ITEM_KINDS };
