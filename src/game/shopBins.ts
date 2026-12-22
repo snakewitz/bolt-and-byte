@@ -55,7 +55,7 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
   const blk = swatch(0x17181b, 0.6);
   const heap = (n: number, base: Swatch, one: (i: number, x: number, y: number, z: number, a: number) => void): void => {
     // a dull core below, single parts on top: looks full without thousands of screws
-    b.add(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(w * 0.53, h * 0.72, d * 0.53), base, 0, 0, 0);
+    b.add(new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(w * 0.53, h * 0.62, d * 0.53), base, 0, 0, 0);
     for (let i = 0; i < n; i++) {
       const x = (r() - 0.5) * w * 0.86;
       const z = (r() - 0.5) * d * 0.86;
@@ -63,7 +63,7 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
       one(i, x, Math.sqrt(e) * h * 0.72 + r() * h * 0.08, z, r() * Math.PI * 2);
     }
   };
-  const n = Math.round(Math.min(max, (w * d) / 0.0003));
+  const n = Math.round(Math.min(max, (w * d) / 0.00018));
   const cyl = (rad: number, len: number, s: Swatch, seg: number, x: number, y: number, z: number, a: number, tilt: number): Builder => b.add(new THREE.CylinderGeometry(rad, rad, len, seg), s, x, y, z, Math.PI / 2 + tilt, a);
   switch (kind) {
     case 'screws':
@@ -95,7 +95,7 @@ export function fill(kind: Content, w: number, d: number, h: number, seed: numbe
       });
       break;
     case 'leds':
-      heap(n, swatch(0x8f969e, 0.5), (i, x, y, z, a) => {
+      heap(n, swatch(0x565c65, 0.6), (i, x, y, z, a) => {
         cyl(0.0032, 0.008, swatch([0xd8261c, 0x35c04a, 0x2f7de0, 0xf2c230][i % 4]!, 0.2), 10, x, y, z, a, (r() - 0.5) * 1.2);
         cyl(0.0005, 0.026, zinc, 4, x, y, z, a, 0.1);
       });
@@ -175,7 +175,7 @@ export function filledBin(p: ShopPens, o: { w: number; h: number; d: number; x: 
   const { w, h, d, x, y, z } = o;
   const ry = o.ry ?? 0;
   const one = bin(w, h, d, swatch(o.color, 0.42));
-  p.loose.merge(new Builder().merge(heapOf(o.kind, w - 0.01, d - 0.014, h * (LOOSE.has(o.kind) ? 0.92 : 0.72), o.seed, w > 0.2 ? 2.3 : 1.35, w > 0.2 ? 24 : 14), 0, 0.003, -0.003), x, y, z, 0, ry);
+  p.loose.merge(new Builder().merge(heapOf(o.kind, w - 0.01, d - 0.014, h * (LOOSE.has(o.kind) ? 0.92 : 0.72), o.seed, w > 0.2 ? 2.3 : 1.35, w > 0.2 ? 48 : 14), 0, 0.003, -0.003), x, y, z, 0, ry);
   const lip = h * 0.46;
   const lh = Math.min(lip * 0.72, 0.05);
   one.box(w * 0.72, lh + 0.004, 0.0016, swatch(0x2a2d33, 0.5), 0, lip * 0.5, d / 2 - 0.0015, 0, Math.atan2(0.006, lip));
