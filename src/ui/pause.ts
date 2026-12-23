@@ -157,6 +157,7 @@ export class PauseMenu {
     h('Gameplay');
     select('Hints', 'hints', [['off', 'Off'], ['subtle', 'Subtle'], ['strong', 'Strong']]);
     check('Assist overlays (slot hints)', 'assistOverlays');
+    check('Show screws of the part you point at', 'screwHints');
     check('Tutorial objectives', 'tutorial');
     select('Minigames', 'minigames', [['auto', 'Auto (quick after 3 wins)'], ['full', 'Always full'], ['quick', 'Always quick']]);
   }

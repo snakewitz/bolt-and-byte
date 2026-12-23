@@ -44,7 +44,7 @@ export class RigCables {
   private glows = new Map<string, THREE.Mesh>();
   private glowMat = new THREE.MeshBasicMaterial({ color: 0x2dff7a, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
   /** Drawn on top of everything, so a socket behind the PC can be found too. */
-  private ring = new THREE.TorusGeometry(0.62, 0.07, 8, 32);
+  private ring = new THREE.TorusGeometry(0.62, 0.09, 8, 32);
   private wireMeshes = new Map<string, { mesh: THREE.Mesh; key: string }>();
   private plugs = new Map<string, THREE.Mesh>();
   private tube: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
@@ -128,14 +128,14 @@ export class RigCables {
     const { state, toast, audio } = this.d;
     const port = getPort(id);
     if (!port) return;
-    if (this.d.innerCable()) return this.fail('You are already holding a cable (Q drops it)');
+    if (this.d.innerCable()) return this.fail('You are already holding a cable (G puts it away)');
     const wire = wireAt(state.wires, id);
     if (this.pending === null) {
       if (wire) {
         // the clicked end comes loose, the other end stays where it is
         state.wires = state.wires.filter((x) => x !== wire);
         this.hold(wire.a === id ? wire.b : wire.a, id);
-        toast(`${CABLE_LABEL[wire.kind]} unplugged: click another port, or Q to put it away`);
+        toast(`${CABLE_LABEL[wire.kind]} unplugged: click another port, or G to put it away`);
         this.d.changed();
       } else {
         this.hold(id, id);

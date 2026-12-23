@@ -4,7 +4,7 @@ import { TOOLS } from '../data/tools';
 import { loupeAt, meterAt, psuTest } from '../sim/diag/diag';
 import { checkMount } from '../sim/machine/compat';
 import { fastenersFor, slotById } from '../sim/machine/layout';
-import { canRemoveCase, canSetFastener, canUnmount, installCase, mountPart, panelLocked, removeCase, setFastener, unmountPart } from '../sim/machine/machine';
+import { canRemoveCase, canSetFastener, canUnmount, screwsHolding, installCase, mountPart, panelLocked, removeCase, setFastener, unmountPart } from '../sim/machine/machine';
 import { isTied, setTied, tidiness, tooMessyToClose } from '../sim/machine/tidy';
 import { CONN_LABEL, hasFreeCable, joinEnds, plug, portById, unplug } from '../sim/machine/ports';
 import type { FastenerDef, ToolId, HotbarTool } from '../sim/machine/types';
@@ -39,6 +39,8 @@ export interface BuildDeps {
   rng: Rng;
   fx: () => Effects;
   onChange?: () => void;
+  /** Setting: glow on the screws of the part under the cursor. */
+  screwHints: () => boolean;
 }
 
 const TITLES = { cpu: 'Seat the CPU', ram: 'Seat the RAM stick', gpu: 'Seat the graphics card', cooler: 'Mount the cooler', paste: 'Apply thermal paste' } as const;
@@ -158,6 +160,7 @@ export class BuildController {
         const inst = uid ? state.parts[uid] : undefined;
         if (!inst) return null;
         const lines: string[] = [];
+        if (!held && !this.heldCable && this.d.screwHints()) view.hintScrews(screwsHolding(m, state.parts, hit.id));
         if (tool === 'loupe') lines.push(`\u{1F50D} ${loupeAt(m, state.parts, { slot: hit.id }) ?? 'Looks fine.'}`);
         else if (tool === 'multimeter') lines.push(`\u{1F4DF} ${meterAt(m, state.parts, state.rig, { slot: hit.id }) ?? 'Nothing to measure here.'}`);
         else if (tool === 'psutester') lines.push(hit.id === 'psu' ? 'LMB \u2013 Test the power supply' : 'Use the tester on the power supply');
@@ -186,7 +189,7 @@ export class BuildController {
       return true;
     }
     if (this.heldCable && h.hit.kind !== 'shell') {
-      this.d.toast('Click a glowing socket to connect the cable (Q drops it)');
+      this.d.toast('Click a glowing socket to connect the cable (G puts it away)');
       return true;
     }
     if (h.hit.kind === 'slot') {
@@ -255,12 +258,12 @@ export class BuildController {
       if (p.side === 'dst' && !hasFreeCable(m, state.parts, id)) return this.fail(`No free ${CONN_LABEL[p.type]} cable in this PC`);
       this.heldCable = id;
     }
-    this.d.toast(`You are holding a ${CONN_LABEL[p.type]} cable. Click a glowing spot for the other end (Q drops it).`);
+    this.d.toast(`You are holding a ${CONN_LABEL[p.type]} cable. Click a glowing spot for the other end (G puts it away).`);
     this.d.audio.clack(0.15);
     this.invalidate();
   }
 
-  /** Q: let go of the cable (it hangs loose from its stub). */
+  /** G: let go of the cable (it hangs loose from its stub). */
   dropCable(): boolean {
     if (!this.heldCable) return false;
     this.heldCable = null;

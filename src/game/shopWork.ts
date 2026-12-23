@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { canvasTexture, glow, type ShopKit } from './shopKit';
 import { ROOM } from './shopRoom';
 import { buildWorkbench } from './models/benchModel';
-import { organizer } from './shopBins';
+import { wallCabinet } from './shopBins';
 import type { ShopPens } from './shopShapes';
 import { buildDesk, buildLeftWall } from './shopLeft';
 import { buildShelving, buildWallShelf } from './shopShelves';
@@ -36,9 +36,9 @@ export function buildWorkshop(kit: ShopKit, pens: ShopPens): void {
   kit.ghost(0.5, 0.03, 0.12, -0.55, 1.22, minZ + 0.08);
   buildTools(pens, -0.55, 1.75, minZ + 0.035, -0.55, 1.22, minZ + 0.08);
 
-  // Parts organizer over the test station
+  // Wall cabinet over the test station
   kit.ghost(1.5, 0.75, 0.2, -2.6, 1.95, minZ + 0.1);
-  for (const g of organizer(pens, -2.6, 1.95, minZ)) kit.add(g, clear, false);
+  wallCabinet(pens, -2.6, 1.95, minZ);
 
   buildLeftWall(kit, pens, clear);
   interactables.push({ id: 'shop-computer', name: 'Shop computer', object: buildDesk(kit, pens) });

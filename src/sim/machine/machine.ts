@@ -63,6 +63,18 @@ function fastenersOfSlot(m: MachineState, parts: Parts, slotId: string): Fastene
   return fastenersFor(m, parts).filter((f) => f.requires === slotId);
 }
 
+/** Where to look for a screw that can't be seen from the open side. */
+function screwPlace(f: FastenerDef): string {
+  if (f.axis[1] > 0) return ' on top of the case';
+  return f.type === 'psu' || f.type === 'bracket' || (f.type === 'fan' && f.requires?.includes('rear')) ? ' on the back of the case, T turns it' : '';
+}
+
+/** Screws that hold a part, including those of parts that have to come off before it. */
+export function screwsHolding(m: MachineState, parts: Parts, slotId: string): string[] {
+  const child = CHILDREN[slotId];
+  return fastenersFor(m, parts).filter((f) => m.tight[f.id] && f.requires && m.mounts[f.requires] && (f.requires === slotId || child?.(f.requires))).map((f) => f.id);
+}
+
 export function canUnmount(m: MachineState, parts: Parts, slotId: string): { ok: boolean; reason?: string } {
   if (!m.mounts[slotId]) return { ok: false, reason: 'Nothing there' };
   const isChild = CHILDREN[slotId];
@@ -71,7 +83,7 @@ export function canUnmount(m: MachineState, parts: Parts, slotId: string): { ok:
     if (blocking) return { ok: false, reason: slotId === 'mobo' ? 'Remove the parts on the motherboard first' : 'Remove the cooler first' };
   }
   const screws = fastenersOfSlot(m, parts, slotId).filter((f) => m.tight[f.id]);
-  if (screws.length > 0) return { ok: false, reason: `Unscrew it first (${screws.length} screw${screws.length > 1 ? 's' : ''} left)` };
+  if (screws.length > 0) return { ok: false, reason: `Unscrew it first (${screws.length} screw${screws.length > 1 ? 's' : ''}${screwPlace(screws[0]!)})` };
   return { ok: true };
 }
 

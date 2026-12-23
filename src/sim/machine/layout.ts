@@ -143,6 +143,15 @@ export function defaultTight(c: CaseDef): Record<string, true> {
   return t;
 }
 
+/** Is this standoff underneath the installed motherboard (out of sight and reach)? */
+export function standoffCovered(m: MachineState, parts: Parts, id: string): boolean {
+  const mb = moboOf(m, parts);
+  if (!mb) return false;
+  const BL = BOARD_LAYOUTS[mb.formFactor];
+  const [, u, v] = id.split('-').map(Number);
+  return u! < BL.u && v! < BL.v;
+}
+
 /** All fasteners that exist right now. */
 export function fastenersFor(m: MachineState, parts: Parts): FastenerDef[] {
   const c = caseOf(m, parts);
@@ -179,8 +188,8 @@ export function fastenersFor(m: MachineState, parts: Parts): FastenerDef[] {
       for (const k of [0, 1]) {
         const o = (k ? 1 : -1) * 0.0525;
         const [x, y, z] = s.pos;
-        // top and rear fans are screwed on from outside, front fans from inside (their outside is behind the front panel)
-        const at: Pick<FastenerDef, 'pos' | 'axis'> = s.orient === 'fanTop' ? { pos: [x + o, h / 2, z + o], axis: [0, 1, 0] } : s.id.includes('front') ? { pos: [x + o, y + o, z - 0.0125], axis: [0, 0, -1] } : { pos: [x - 0.0525, y + o, -d / 2], axis: [0, 0, -1] };
+        // top and rear fans are screwed on from outside, front fans from inside, both on the open side of the case (their outside is behind the front panel)
+        const at: Pick<FastenerDef, 'pos' | 'axis'> = s.orient === 'fanTop' ? { pos: [x + o, h / 2, z + o], axis: [0, 1, 0] } : s.id.includes('front') ? { pos: [x - 0.0525, y + o, z - 0.0125], axis: [0, 0, -1] } : { pos: [x - 0.0525, y + o, -d / 2], axis: [0, 0, -1] };
         out.push({ id: `fans-${s.id}-${k}`, type: 'fan', tool: 'ph2', requires: s.id, ...at, label: 'Fan screw' });
       }
     }

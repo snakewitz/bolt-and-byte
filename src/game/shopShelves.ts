@@ -1,19 +1,21 @@
 import { SHELF } from '../data/shopLayout';
 import { Builder, swatch } from './models/atlas';
 import { buildTower } from './models/towerItem';
-import { filledBin, tag, type Content } from './shopBins';
+import { labeledBox, tag } from './shopBins';
 import type { ShopKit } from './shopKit';
 import { carton } from './shopProducts';
 import { ROOM } from './shopRoom';
 import { extrude, geoOf, ring, type Pt, type ShopPens } from './shopShapes';
 
-/** Boltless steel shelving with stacking bins (right wall) and the wall shelf above the workbench. */
-const LEVELS: [Content, string, number][][] = [
-  [['fans', 'CASE FANS', 0x2f6bb0], ['sata', 'SATA CABLES', 0x2f6bb0], ['ties', 'CABLE TIES', 0x2f6bb0]],
-  [['brackets', 'BRACKETS', 0x2e7d4f], ['sinks', 'HEAT SINKS', 0x2e7d4f], ['pads', 'THERMAL PADS', 0x2e7d4f]],
-  [['screws', 'CASE SCREWS', 0xd9822b], ['standoffs', 'STANDOFFS', 0xd9822b], ['clips', 'CABLE CLIPS', 0xd9822b]],
-  [['caps', 'CAPACITORS', 0xb3261e], ['jumpers', 'JUMPERS', 0xb3261e], ['leds', 'LEDS', 0xb3261e]],
+/** Boltless steel shelving with storage boxes (right wall) and the wall shelf above the workbench. */
+const LEVELS: string[][] = [
+  ['PSUs', 'COOLERS'],
+  ['CASE FANS', 'CABLES', 'BRACKETS'],
+  ['SCREWS', 'STANDOFFS', 'CLIPS'],
+  ['HEAT SINKS', 'THERMAL PADS'],
 ];
+/** One color per rack keeps the wall calm. */
+const RACK_COLORS = [0x2f6bb0, 0xd9822b, 0x2e7d4f];
 
 export function buildShelving(kit: ShopKit, p: ShopPens): void {
   const { b, prints } = p;
@@ -28,14 +30,13 @@ export function buildShelving(kit: ShopKit, p: ShopPens): void {
     kit.ghost(0.03, 2.0, 1.12, ROOM.maxX - 0.015, 1.0, z);
     for (const k of [-1, 1]) kit.ghost(0.5, 2.0, 0.03, SHELF.x, 1.0, z + k * 0.545);
     kit.ghost(0.5, 0.04, 1.12, SHELF.x, 1.98, z);
-    // uprights: folded angle steel with the row of slots
+    // uprights: folded angle steel
     for (const kz of [-1, 1]) {
       for (const [px, sx] of [[x0, 1], [x1, -1]] as const) {
         const g = extrude(post, 2.0).rotateX(-Math.PI / 2).scale(sx, 1, kz);
         if (sx * kz < 0) g.setIndex(Array.from(g.index!.array).reverse()); // mirrored: turn the faces back out
         b.add(g, frame, px, 1.0, z + kz * 0.558);
       }
-      for (let i = 0; i < 38; i++) b.box(0.0012, 0.02, 0.008, swatch(0x14161a, 0.8), x0 - 0.0002, 0.06 + i * 0.05, z + kz * 0.5445, 0);
       // side cross brace
       for (const k of [-1, 1]) b.box(0.62, 0.018, 0.002, frame, SHELF.x, 1.0, z + kz * 0.55, 0, 0, 0, k * 0.72);
       for (const px of [x0 + 0.017, x1 - 0.017]) b.box(0.05, 0.004, 0.05, frame, px, 0.002, z + kz * 0.545, 0);
@@ -54,12 +55,15 @@ export function buildShelving(kit: ShopKit, p: ShopPens): void {
     SHELF.levelY.forEach((ly, l) => {
       deck(ly);
       kit.ghost(0.5, 0.04, 1.12, SHELF.x, ly - 0.02, z, { surface: `shelf-${s}-${l}` });
-      for (let k = 0; k < 3; k++) {
-        const bz = z - 0.36 + k * 0.36;
-        kit.ghost(0.2, 0.2, 0.3, SHELF.x + 0.12, ly + 0.1, bz, { block: true });
-        const [kind, text, color] = LEVELS[(l + s) % LEVELS.length]![k]!;
-        filledBin(p, { w: 0.29, h: 0.19, d: 0.195, x: SHELF.x + 0.12, y: ly + 0.001, z: bz, ry: -Math.PI / 2, color, kind, text, seed: s * 100 + l * 10 + k });
-      }
+      const names = LEVELS[(l + s) % LEVELS.length]!;
+      const step = 1.08 / names.length;
+      names.forEach((text, k) => {
+        const bz = z + (k - (names.length - 1) / 2) * step;
+        const w = step - 0.05;
+        const h = names.length === 2 ? 0.25 : 0.2;
+        kit.ghost(0.22, h, w, SHELF.x + 0.12, ly + h / 2, bz, { block: true });
+        labeledBox(p, { w, h, d: 0.22, x: SHELF.x + 0.12, y: ly + 0.001, z: bz, ry: -Math.PI / 2, color: RACK_COLORS[s]!, text });
+      });
     });
     prints.face(`rack-${s}`, 64, 48, tag('ABC'[s]!, '#2f6bb0'), 0.09, 0.068, x0 - 0.0012, 1.94, z, { ry: -Math.PI / 2 });
   });

@@ -14,6 +14,8 @@ export interface Settings {
   volumeMusic: number;
   hints: 'off' | 'subtle' | 'strong';
   assistOverlays: boolean;
+  /** Faint glow on the screws of the part you point at. */
+  screwHints: boolean;
   minigames: 'full' | 'quick' | 'auto';
   tutorial: boolean;
 }
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   volumeMusic: 0.3,
   hints: 'off',
   assistOverlays: true,
+  screwHints: true,
   minigames: 'auto',
   tutorial: true,
 };

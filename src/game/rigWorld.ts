@@ -337,7 +337,7 @@ export class RigWorld {
     if (psu && hasPsu) {
       this.addPort('pc-ac', g, psu.pos[0] - 0.035, psu.pos[1] + 0.012, rear - 0.001, '-z');
       this.rocker = this.block(g, 0.018, 0.014, 0.009, psu.pos[0] + psu.size[0] * 0.27, psu.pos[1] + 0.012, rear - 0.005, 0xc4231a, 0.4, 0.2);
-      const hit = this.proxy(g, 0.05, 0.04, 0.04, psu.pos[0] + psu.size[0] * 0.27, psu.pos[1] + 0.012, rear - 0.012);
+      const hit = this.proxy(g, 0.034, 0.026, 0.02, psu.pos[0] + psu.size[0] * 0.27, psu.pos[1] + 0.012, rear - 0.006);
       this.d.interaction.register({ id: 'pc-psu-switch', name: 'PSU power switch', object: hit, range: 3.2, modes: MODES, actions: [{ key: 'LMB', label: 'Click: flip PSU switch', modes: MODES, run: () => this.flipPsu() }] });
     }
     // rear: motherboard I/O (LAN and HDMI are usable; USB and audio are decoration)

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getPart } from '../data/parts';
-import { fastenersFor, slotsFor, type Parts } from '../sim/machine/layout';
+import { fastenersFor, standoffCovered, slotsFor, type Parts } from '../sim/machine/layout';
+import { ScrewHints } from './screwHints';
 import type { FastenerDef, MachineState, SlotDef, HotbarTool } from '../sim/machine/types';
 import type { PartDef } from '../sim/parts/types';
 import { MACHINE } from '../sim/world/bench';
@@ -43,6 +44,7 @@ export class BuildView {
   private fastenerProxies: THREE.Object3D[] = [];
   /** Screws on the outer metal (side panel, PSU, card bracket, rear and top fans): reachable with the side panel on. */
   private outsideProxies: THREE.Object3D[] = [];
+  private hints = new ScrewHints();
   private raycaster = new THREE.Raycaster();
   private fastenerPos = new Map<string, FastenerDef>();
   private visuals = new Map<string, Visual>();
@@ -68,7 +70,7 @@ export class BuildView {
     this.qCanvas.height = 32;
     this.ring.visible = false;
     this.ring.renderOrder = 20;
-    this.group.add(this.ring);
+    this.group.add(this.ring, this.hints.group);
     machine.tilt.add(this.group);
   }
 
@@ -110,6 +112,7 @@ export class BuildView {
     this.collectPower();
     for (const f of fastenersFor(m, parts)) {
       if (f.requires && !m.mounts[f.requires]) continue;
+      if (f.type === 'standoff' && standoffCovered(m, parts, f.id)) continue; // it would steal every click on the board screw above it
       const tight = !!m.tight[f.id];
       const alwaysMarked = f.requires !== null;
       if (!tight && !alwaysMarked && tool !== f.tool) continue;
@@ -221,6 +224,11 @@ export class BuildView {
     v.mesh.position.copy(v.base);
   }
 
+  /** Point out these screws with a faint glow (empty = let it fade). */
+  hintScrews(ids: readonly string[]): void {
+    if (ids.length) this.hints.show(ids);
+  }
+
   setHoverFastener(id: string | null): void {
     const f = id ? this.fastenerPos.get(id) : undefined;
     this.ring.visible = !!f;
@@ -309,6 +317,7 @@ export class BuildView {
   }
 
   tick(dt: number): void {
+    this.hints.update(dt, (id) => (this.visuals.get(id)?.tight ? this.fastenerPos.get(id) : undefined));
     this.fanW += ((this.spin ? 28 : 0) - this.fanW) * (1 - Math.exp(-(this.spin ? 1.5 : 0.7) * dt));
     fanBlurMat.opacity = Math.min(0.8, Math.max(0, (this.fanW - 8) / 14));
     if (this.fanW < 0.05) return;

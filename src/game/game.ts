@@ -334,6 +334,7 @@ export class Game {
       audio: this.audio,
       mg,
       toast: (t) => this.hud.toast(t),
+      screwHints: () => this.settings.get().screwHints,
       minigameMode: () => this.settings.get().minigames,
       ring,
       rng: this.rng,
@@ -696,7 +697,7 @@ export class Game {
     this.itemsView.update(dt);
     const held = this.carry.heldState;
     const kind = this.carry.heldKind;
-    this.hud.setCarryHint(this.build.heldCable || this.rigWorld.holdingCable ? 'Click a glowing port for the other end  \u00b7  Q: put the cable away' : held && kind ? `${held.id.startsWith('box:') ? 'F: open the box  \u00b7  ' : ''}Q / LMB: place  \u00b7  R: rotate${kind.twoHanded ? '  \u00b7  two-handed, you move slowly' : ''}` : null);
+    this.hud.setCarryHint(this.holdingCable ? 'Click a glowing port for the other end  \u00b7  G: put the cable away' : held && kind ? `${held.id.startsWith('box:') ? 'F: open the box  \u00b7  ' : ''}Q / LMB: place  \u00b7  R: rotate${kind.twoHanded ? '  \u00b7  two-handed, you move slowly' : ''}` : null);
 
     // World
     this.updateDoor(dt);
@@ -738,23 +739,28 @@ export class Game {
     return (id === 'pc-power-btn' || id === 'pc-psu-switch' || id === 'mon-power') && this.interaction.availableActions(this.mode).some((a) => a.key === 'LMB');
   }
 
+  /** A cable end hangs on the cursor (inside or outside the PC): Q / E only turn the PC then. */
+  private get holdingCable(): boolean {
+    return this.build.heldCable !== null || this.rigWorld.holdingCable;
+  }
+
   private handleGameplayKeys(dt: number): void {
     const k = this.input;
     const mode = this.mode;
     // Workbench: hold Q / E to turn the PC (E keeps its other jobs when pointing at a cable, the board or a removable case)
     if (mode === 'bench' && (!this.carry.heldState || !!this.build.heldCable) && !this.build.busy) {
-      const eBusy = !!this.hover && this.build.hasSecondary(this.hover);
+      const eBusy = !this.holdingCable && !!this.hover && this.build.hasSecondary(this.hover);
       const turn = (k.isDown('KeyE') && !eBusy ? 1 : 0) - (k.isDown('KeyQ') ? 1 : 0);
       if (turn) this.machine.rotateBy(turn * dt * 1.8);
     }
     if (k.wasPressed('KeyR')) this.carry.rotate();
     if (k.wasPressed('KeyF') && mode === 'fps') this.openBox();
-    if (k.wasPressed('KeyQ') && (this.build.dropCable() || this.rigWorld.dropCable())) this.hud.toast('Cable put away');
-    else if (k.wasPressed('KeyQ') && this.carry.heldState) this.carry.tryPlace();
+    if (k.wasPressed('KeyG') && (this.build.dropCable() || this.rigWorld.dropCable())) this.hud.toast('Cable put away');
+    if (k.wasPressed('KeyQ') && this.carry.heldState) this.carry.tryPlace();
     if (k.wasPressed(KEY_CODES.LMB)) {
       if (this.buttonTarget()) this.interaction.trigger('LMB', mode);
       else if (this.rigWorld.holdingCable && mode === 'bench' && this.hover) {
-        if (this.hover.hit.kind !== 'shell') this.hud.toast('This cable goes into a glowing port outside the PC (Q puts it away)');
+        if (this.hover.hit.kind !== 'shell') this.hud.toast('This cable goes into a glowing port outside the PC (G puts it away)');
       } else if (mode === 'bench' && this.hover && this.build.press(this.hover)) {
         /* handled by the build logic */
       } else if (this.cableTarget()) this.interaction.trigger('E', mode);
@@ -762,8 +768,8 @@ export class Game {
       else this.interaction.trigger('LMB', mode);
     }
     if (k.wasPressed(KEY_CODES.E)) {
-      if (mode === 'bench' && this.hover && this.build.hasSecondary(this.hover)) this.build.secondary(this.hover);
-      else if (mode === 'bench' && (this.hover || this.build.heldCable)) { /* E turns the PC (see above); LMB plugs cables */ }
+      if (mode === 'bench' && !this.holdingCable && this.hover && this.build.hasSecondary(this.hover)) this.build.secondary(this.hover);
+      else if (mode === 'bench' && (this.hover || this.holdingCable)) { /* E turns the PC (see above); LMB plugs cables */ }
       else this.interaction.trigger('E', mode);
     }
     if (k.wasPressed('KeyT') && mode === 'bench') this.machine.turnAround();
