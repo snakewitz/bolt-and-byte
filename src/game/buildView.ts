@@ -19,7 +19,8 @@ export type Hit =
   | { kind: 'port'; id: string; dist: number }
   | { kind: 'slot'; id: string; dist: number }
   | { kind: 'part'; id: string; dist: number }
-  | { kind: 'shell'; id: string; dist: number };
+  /** id: the case itself or one of its attached side panels */
+  | { kind: 'shell'; id: 'shell' | 'left' | 'back'; dist: number };
 
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const proxyGeo = new THREE.SphereGeometry(0.011, 6, 4);
@@ -152,17 +153,20 @@ export class BuildView {
   }
 
   /** Nearest thing under the ray. Fasteners win when they are about as close as anything else. */
-  pick(ray: THREE.Ray, panelClosed: boolean): Hit | null {
+  pick(ray: THREE.Ray, allClosed: boolean): Hit | null {
     this.raycaster.ray.copy(ray);
     this.raycaster.far = 14;
     this.group.updateWorldMatrix(true, true);
+    const wall = this.raycaster.intersectObjects(this.machine.shellMeshes, false)[0];
+    const side = wall ? this.machine.panelOf(wall.object) : null;
+    const panelClosed = allClosed || side !== null; // looking at an attached panel: nothing behind it can be reached
     // Fasteners are tiny: snap to the one closest to the aim line (generous, angle-based) instead of needing a pixel-perfect hit
     const snap = this.nearestFastener(ray, panelClosed ? this.outsideProxies : this.fastenerProxies);
-    const cab = panelClosed ? undefined : this.raycaster.intersectObjects(this.cables.proxies, false)[0];
+    const cab = panelClosed ? undefined : this.nearestPort(ray);
     let fast: { object: THREE.Object3D; distance: number } | undefined = snap ? { object: snap.obj, distance: snap.dist } : undefined;
     if (cab && (!fast || cab.distance < fast.distance - 0.02)) fast = cab;
-    const others = [...this.machine.shellMeshes, ...(panelClosed ? [] : [...this.partMeshes, ...this.slotProxies])];
-    const o = this.raycaster.intersectObjects(others, false)[0];
+    const inner = panelClosed ? undefined : this.raycaster.intersectObjects([...this.partMeshes, ...this.slotProxies], false)[0];
+    const o = inner && (!wall || inner.distance < wall.distance) ? inner : wall;
     if (fast && (!o || fast.distance <= o.distance + 0.07)) {
       const pid = fast.object.userData['portId'] as string | undefined;
       return pid ? { kind: 'port', id: pid, dist: fast.distance } : { kind: 'fastener', id: fast.object.userData['fastenerId'] as string, dist: fast.distance };
@@ -170,7 +174,21 @@ export class BuildView {
     if (!o) return null;
     const slotId = o.object.userData['slotId'] as string | undefined;
     if (slotId) return { kind: this.partRoots.has(slotId) ? 'part' : 'slot', id: slotId, dist: o.distance };
-    return { kind: 'shell', id: 'shell', dist: o.distance };
+    return { kind: 'shell', id: side ?? 'shell', dist: o.distance };
+  }
+
+  /** Cable ends can sit close together: of all that are hit, take the one the ray passes closest to. */
+  private nearestPort(ray: THREE.Ray): THREE.Intersection | undefined {
+    let best: THREE.Intersection | undefined;
+    let bd = Infinity;
+    for (const h of this.raycaster.intersectObjects(this.cables.proxies, false)) {
+      const d = ray.distanceToPoint(h.object.getWorldPosition(this.tmpV));
+      if (d < bd && (!best || h.distance < best.distance + 0.05)) {
+        bd = d;
+        best = h;
+      }
+    }
+    return best;
   }
 
   private nearestFastener(ray: THREE.Ray, list: THREE.Object3D[]): { obj: THREE.Object3D; dist: number } | null {
@@ -317,6 +335,7 @@ export class BuildView {
   }
 
   tick(dt: number): void {
+    this.cables.tick(dt, !this.machine.panelClosed, this.machine.state.laid);
     this.hints.update(dt, (id) => (this.visuals.get(id)?.tight ? this.fastenerPos.get(id) : undefined));
     this.fanW += ((this.spin ? 28 : 0) - this.fanW) * (1 - Math.exp(-(this.spin ? 1.5 : 0.7) * dt));
     fanBlurMat.opacity = Math.min(0.8, Math.max(0, (this.fanW - 8) / 14));

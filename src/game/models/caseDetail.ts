@@ -11,7 +11,8 @@ import { rect, sheet } from './sheet';
 export interface DetailInput {
   c: CaseDef;
   mobo: boolean;
-  gpu: boolean;
+  /** Rear covers taken by the card, and where its unused outputs sit. */
+  gpu: { ys: readonly [number, number]; otherX: readonly number[] } | null;
   psu: { pos: [number, number, number]; size: [number, number, number] } | null;
 }
 
@@ -33,19 +34,23 @@ export function buildCaseDetail(inp: DetailInput, into?: Builder): THREE.Group {
     [0x5fbf72, 0x5aa7e0, 0xe58aa8].forEach((t, i) => rearSocket('audio', plane - 0.032 + i * 0.012, yAt(101), { tongue: t }));
   }
 
-  // ---- the two upper expansion slots: card bracket or blanking plates ----
+  // ---- expansion slots: the card's bracket with its outputs, blanking plates for the rest ----
   const s = rearSlots(c);
-  const [ya, yb] = [s.ys[0]!, s.ys[1] ?? s.ys[0]!];
+  const cover = swatch(c.color >= 0xe0e0e0 ? 0x6d737b : 0x24272c, 0.45, 0.6);
+  for (const y of s.ys) if (!inp.gpu?.ys.includes(y)) slotCover(b, cover, s.x0, s.x1, y, zr);
   if (inp.gpu) {
+    const [ya, yb] = inp.gpu.ys;
     const holes: THREE.Path[] = [];
-    // exhaust slots in the lower half, room for the outputs above
+    // exhaust slots in the lower half, the outputs above
     for (let x = s.x0 + 0.012; x < s.x1 - 0.006; x += 0.0062) holes.push(rect(-x, yb - 0.001, 0.0036, 0.0125, 0.0016));
     sheet(b, metal, 'z-', zr - 0.002, [-s.x1 - 0.002, yb - 0.0092, -(s.screwX - 0.007), ya + 0.0106], holes, 0.0018, 0.0015);
     b.box(s.x1 - s.x0 - 0.01, 0.0118, 0.0002, dark, (s.x0 + s.x1) / 2, yb - 0.001, zr - 0.0001, 0);
     b.box(0.0009, 0.034, 0.0006, dark, s.screwX + 0.0076, (ya + yb) / 2, zr - 0.0021, 0); // fold line of the tab
-  } else {
-    const cover = swatch(c.color >= 0xe0e0e0 ? 0x6d737b : 0x24272c, 0.45, 0.6);
-    for (const y of s.ys.slice(0, 2)) slotCover(b, cover, s.x0, s.x1, y, zr);
+    for (const x of inp.gpu.otherX) {
+      b.box(0.0186, 0.0078, 0.0012, swatch(0x6b7077, 0.35, 0.9), x, ya, zr - 0.0024, 0.0004);
+      b.box(0.016, 0.0052, 0.0006, dark, x, ya, zr - 0.0029, 0);
+      b.box(0.012, 0.0011, 0.0004, swatch(0x5d636b, 0.6), x, ya + 0.0006, zr - 0.0032, 0);
+    }
   }
 
   // ---- power supply seen from behind ----

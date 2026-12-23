@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { BOARD_LAYOUTS } from '../../data/boardLayouts';
-import { boardToCase, cageFront, CAGE_EAR_Z, psuBay } from '../../sim/machine/layout';
+import { boardToCase, cageFront, CAGE_EAR_Z, psuBay, trayHoles } from '../../sim/machine/layout';
 import type { CaseDef, FormFactor } from '../../sim/parts/types';
 import { type Builder, swatch } from './atlas';
 import { rect, round, sheet } from './sheet';
@@ -13,9 +13,7 @@ export function buildTray(d: CaseDef, b: Builder, chassis: ReturnType<typeof swa
   const [hw, hh, hd] = [w / 2, h / 2, dd / 2];
   const ff: FormFactor = d.formFactors.includes('atx') ? 'atx' : d.formFactors.includes('matx') ? 'matx' : 'itx';
   const L = BOARD_LAYOUTS[ff];
-  const yAt = (v: number): number => hh - d.topGapMm / 1000 - v / 1000;
   const bay = psuBay(d);
-  const psuTop = bay.pos[1] + bay.size[1] / 2;
   const z0 = -hd + 0.0014;
   const z1 = hd - 0.0195;
   const holes: THREE.Path[] = [];
@@ -36,18 +34,10 @@ export function buildTray(d: CaseDef, b: Builder, chassis: ReturnType<typeof swa
     b.box(0.003, 0.0045, 0.013, chassis, at - 0.0018, y, z, 0.0009);
     for (const s of [-1, 1]) b.box(0.0004, 0.0032, 0.0042, rubber, at - 0.0002, y + s * 0.0044, z, 0);
   };
-  const zc = -hd + WALL + L.u / 1000 + 0.02;
-  if (zc + 0.016 < z1) {
-    for (const v of [62, 142, 222]) {
-      const y = yAt(v);
-      if (v + 40 > L.v + 10 || y - 0.036 < -hh + 0.03) continue;
-      grommet(zc, y, 0.022, 0.062);
-      loop(zc, y - 0.0385);
-    }
+  for (const g of trayHoles(d)) {
+    grommet(g.z, g.y, g.w, g.h);
+    if (g.side) loop(g.z, g.y - 0.0385);
   }
-  if (d.topGapMm >= 30) for (const u of [55, 170]) grommet(-hd + WALL + u / 1000, yAt(-15), 0.05, 0.013);
-  const yb = yAt(L.v + 12);
-  if (yb - 0.012 > psuTop) for (const u of [60, 150]) grommet(-hd + WALL + u / 1000, yb, 0.05, 0.013);
   sheet(b, chassis, 'x-', at, [z0, -hh + WALL, z1, hh - 0.0012], holes);
   // PSU bay: side guides, rear stop and a foam strip on the floor
   const [px, py, pz] = bay.pos;

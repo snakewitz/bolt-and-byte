@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PART_CATALOG } from '../src/data/parts';
+import { getPart, PART_CATALOG } from '../src/data/parts';
+import { simulateBoot, type BootResult } from '../src/sim/boot/boot';
 import { FAULTS, type FaultId } from '../src/data/faults';
 import { Rng } from '../src/sim/core/rng';
-import { applyFault, buildCustomerPc, faultApplies, generateJob, isRepaired, repairFault } from '../src/sim/jobs/jobs';
+import { applyFault, buildCustomerPc, DIAGNOSIS_FEE, faultApplies, faultsClash, generateJob, isRepaired, repairFault } from '../src/sim/jobs/jobs';
 import { randomPc } from '../src/sim/jobs/randomPc';
 import { pcRef, unfitReason } from '../src/sim/machine/fits';
 import { checkMount } from '../src/sim/machine/compat';
@@ -39,6 +40,55 @@ describe('random customer PCs', () => {
         expect(isRepaired(pc.m, pc.parts), `${id} fixed ${JSON.stringify(tpl)}`).toBe(true);
       }
     }
+  });
+
+  it('really show what the customer describes', () => {
+    const rig = { keyboard: true, mouse: true, lan: true, usb: 'none', ac: true, psuSwitch: true, monitorCable: 'hdmi', monitorPort: 'gpu', monitorSource: 'hdmi' } as const;
+    type Look = { idle: BootResult; busy: BootResult };
+    const diesBusy = ({ idle, busy }: Look): boolean => idle.screen === 'os' && busy.shutdown !== null;
+    const noPicture = ({ idle }: Look): boolean => idle.powered && idle.screen === 'off';
+    const lifeless = ({ idle }: Look): boolean => !idle.powered && !idle.standby;
+    const deadButton = ({ idle }: Look): boolean => !idle.powered && idle.standby;
+    const noDrive = ({ idle }: Look): boolean => idle.screen === 'no-boot';
+    const runs = ({ idle }: Look): boolean => idle.screen === 'os';
+    const seen: Record<FaultId, (l: Look) => boolean> = {
+      'psu-dead': lifeless, 'atx24-missing': lifeless, 'fp-misplugged': deadButton, 'vrm-burnt': deadButton,
+      'gpu-short': ({ idle }) => !idle.powered && idle.shutdown !== null,
+      'psu-weak': diesBusy, 'bulging-caps': diesBusy, 'xmp-unstable': diesBusy, 'paste-dried': diesBusy, dust: diesBusy, 'fan-dead': diesBusy, 'cpu-fan-unplugged': diesBusy,
+      'cpu-pins': noPicture, 'eps-missing': noPicture, 'pcie-missing': noPicture,
+      'ram-bad': (l) => noPicture(l) && l.idle.beeps.length > 0, 'ram-loose': (l) => noPicture(l) && l.idle.beeps.length > 0,
+      'ssd-dead': noDrive, 'sata-data-missing': noDrive, 'os-corrupt': noDrive,
+      'cmos-battery': ({ idle }) => idle.warnings.length > 0, 'drivers-missing': runs, malware: runs,
+    };
+    const used = new Set<string>();
+    for (const seed of SEEDS) for (const id of Object.keys(FAULTS) as FaultId[]) {
+      const { tpl, m, parts } = make(seed);
+      if (!faultApplies(id, tpl)) continue;
+      used.add(id);
+      applyFault(id, m, parts);
+      const boot = (stress: boolean): BootResult => simulateBoot({ m, parts, rig, faults: [], pressed: true, stress });
+      expect(seen[id]({ idle: boot(false), busy: boot(true) }), `${id} on ${JSON.stringify(tpl)}`).toBe(true);
+    }
+    expect(used.size).toBe(Object.keys(FAULTS).length);
+  });
+
+  it('two faults never sit on the same part, and the fair price pays for the replacement', () => {
+    const rng = new Rng(9);
+    let doubles = 0;
+    for (let i = 0; i < 400; i++) {
+      const { job, machine, parts } = generateJob(rng, 1 + (i % 3), counter(), 0, i);
+      const [a, b] = job.faults;
+      if (a && b) {
+        doubles++;
+        expect(faultsClash(a, b), `${a} + ${b}`).toBe(false);
+        expect(job.symptom).toContain('Oh, and before that');
+      }
+      if (job.faults.includes('ssd-dead')) {
+        const drive = Object.values(machine.mounts).map((u) => getPart(parts[u]!.defId)).find((d) => d.category === 'storage')!;
+        expect(job.fair).toBeGreaterThanOrEqual(DIAGNOSIS_FEE + drive.price);
+      }
+    }
+    expect(doubles).toBeGreaterThan(30);
   });
 
   it('are varied: hardly any PC comes twice', () => {

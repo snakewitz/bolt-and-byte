@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { caseOf, type Parts } from '../sim/machine/layout';
+import { caseOf, trayHoles, type Parts, type TrayHole } from '../sim/machine/layout';
 import { portsFor, type ConnType, type PortDef } from '../sim/machine/ports';
 import { isTied } from '../sim/machine/tidy';
 import type { MachineState } from '../sim/machine/types';
+import { Dimmer, magnet, onTop, type Target } from './cableFocus';
 
 /**
  * Connector look per type. Local frame of a connector: z = insertion axis, x = width, y = height.
@@ -124,7 +125,7 @@ const sleeve = (t: ConnType): THREE.Material =>
     return new THREE.MeshStandardMaterial({ map: tex, color: tint.multiplyScalar(1.7), roughness: 0.85, metalness: 0 });
   });
 const latchMat = (t: ConnType): THREE.Material => plain(`latch:${t}`, LOOK[t].color, 0.4, 0.1);
-const glowMat = (): THREE.MeshBasicMaterial => memo('glow', () => new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, opacity: 0.5, depthWrite: false }));
+const glowMat = (): THREE.MeshBasicMaterial => memo('glow', () => new THREE.MeshBasicMaterial({ color: 0x2dff7a, transparent: true, opacity: 0.5, depthWrite: false }));
 
 /** Geometry accumulated per material so the whole cable set costs a handful of draw calls. */
 class Batch {
@@ -134,13 +135,16 @@ class Batch {
     e.geos.push(g);
     this.parts.set(key, e);
   }
-  build(parent: THREE.Object3D, own: THREE.BufferGeometry[]): void {
+  /** `order` > 0: draw over everything else, in the order the materials were added. */
+  build(parent: THREE.Object3D, own: THREE.BufferGeometry[], order = 0): void {
+    let n = order;
     for (const { mat, geos } of this.parts.values()) {
       const merged = mergeGeometries(geos.map((g) => (g.index ? g : g.toNonIndexed())), false) ?? geos[0]!;
       for (const g of geos) if (g !== merged) g.dispose();
       own.push(merged);
-      const mesh = new THREE.Mesh(merged, mat);
-      mesh.castShadow = true;
+      const mesh = new THREE.Mesh(merged, order ? onTop(mat) : mat);
+      mesh.castShadow = !order;
+      if (order) mesh.renderOrder = n++;
       parent.add(mesh);
     }
   }
@@ -159,14 +163,31 @@ export class CableView {
   private ports = new Map<string, PortDef>();
   private content: THREE.Group | null = null;
   private heldType: ConnType | null = null;
+  private dimmer = new Dimmer();
+  /** Free cable ends that fit the one in the hand. */
+  private targets: Target[] = [];
+  private focus: THREE.Group | null = null;
+  private holes: TrayHole[] = [];
+  private combTags: THREE.Sprite[] = [];
+  private snap = new THREE.Vector3();
+  private snapped = false;
 
   constructor() {
-    this.group.add(this.held);
+    this.group.add(this.held, this.dimmer.mesh);
   }
 
-  portPos(id: string): THREE.Vector3 | null {
-    const p = this.ports.get(id);
-    return p ? new THREE.Vector3(...p.pos) : null;
+  /** The matching end the player aims at (roughly is enough), or null. */
+  aim(ray: THREE.Ray): Target | null {
+    return magnet(this.targets, this.group.matrixWorld, ray);
+  }
+
+  /** `open`: the inside of the PC can be reached. `laid`: it lies flat, then the column's name tags would cover each other. */
+  tick(dt: number, open: boolean, laid: boolean): void {
+    for (const t of this.combTags) t.visible = !laid;
+    this.dimmer.active = open && this.heldType !== null;
+    this.dimmer.tick(dt);
+    if (this.focus) this.focus.visible = open;
+    if (this.heldType) (onTop(glowMat()) as THREE.MeshBasicMaterial).opacity = 0.5 + 0.25 * Math.sin(performance.now() / 260);
   }
 
   /** A plug (or an empty socket) as geometry: housing, colored latch, pin face. `back` = where the cable leaves. */
@@ -209,6 +230,26 @@ export class CableView {
     return this.inside(pts);
   }
 
+  /** Tied cables disappear through the tray, run along its back and come out next to their socket. Null when no opening helps. */
+  private routeBehind(a: PortDef, e1: THREE.Vector3, ea: THREE.Vector3): THREE.Vector3[] | null {
+    const near = (z: number, y: number): TrayHole | undefined => this.holes.reduce<TrayHole | undefined>((m, h) => (!m || Math.hypot(h.z - z, h.y - y) < Math.hypot(m.z - z, m.y - y) ? h : m), undefined);
+    const p0 = new THREE.Vector3(...a.pos);
+    const a0 = new THREE.Vector3(...a.axis);
+    const s = p0.clone().addScaledVector(a0, LOOK[a.type].d);
+    const from = near(s.z, s.y);
+    const to = near(e1.z, e1.y);
+    if (!from || !to || from === to) return null;
+    const k = ((this.lane++ % 6) - 2.5) * 0.0032;
+    const tray = this.hi.x; // hi.x is the tray plane
+    const [front, behind] = [tray - 0.016, tray + 0.0052];
+    const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+    const [fy, fz, ty, tz] = [from.y + (from.h > from.w ? k : 0), from.z + (from.h > from.w ? 0 : k), to.y + (to.h > to.w ? k : 0), to.z + (to.h > to.w ? 0 : k)];
+    const lane = fz + k;
+    const up = Math.sign(ty - fy) * 0.014;
+    const along = Math.sign(tz - lane) * 0.014;
+    return dedupe([p0, s, s.clone().addScaledVector(a0, 0.012), v(front, fy, fz), v(behind, fy + up, lane), v(behind, ty - up, lane), v(behind, ty, lane + along), v(behind, ty, tz - along * 0.6), v(front, ty, tz), e1.clone().addScaledVector(ea, 0.02), e1]);
+  }
+
   private tube(b: Batch, pts: THREE.Vector3[], type: ConnType): THREE.CatmullRomCurve3 {
     const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
     const geo = new THREE.TubeGeometry(curve, Math.max(24, pts.length * 8), LOOK[type].r, 8, false);
@@ -229,6 +270,7 @@ export class CableView {
     this.content = content;
     for (const p of list) this.ports.set(p.id, p);
     const c = caseOf(m, parts);
+    this.holes = c ? trayHoles(c) : [];
     const xMin = c ? -c.size[0] / 2 + 0.035 : -0.1;
     if (c) {
       const [hw, hh, hd] = [c.size[0] / 2, c.size[1] / 2, c.size[2] / 2];
@@ -240,8 +282,22 @@ export class CableView {
     const vec = (a: readonly number[]): THREE.Vector3 => new THREE.Vector3(a[0], a[1], a[2]);
     const glowAt = (type: ConnType, axis: THREE.Vector3, pos: THREE.Vector3): void => {
       const l = LOOK[type];
-      glow.add('glow', glowMat(), at(new THREE.BoxGeometry(l.w + 0.008, l.h + 0.008, l.d * 0.6 + 0.004), orient(axis), pos, [0, 0, l.d * 0.3]));
+      glow.add('glow', glowMat(), at(new THREE.BoxGeometry(l.w + 0.009, l.h + 0.009, l.d * 0.6 + 0.004), orient(axis), pos, [0, 0, l.d * 0.3]));
+      this.connector(focus, { type, pos, axis }, 'stub');
     };
+    // free power supply cables stand in a neat column on the open side, plugs facing the player
+    const comb = new Map<string, THREE.Vector3>();
+    if (c) {
+      const psu = list.filter((p) => p.id.startsWith('psu:')).reverse();
+      let y = -c.size[1] / 2 + 0.028;
+      for (const p of psu) {
+        const half = Math.max(0.0165, LOOK[p.type].h + 0.006) / 2;
+        y += half;
+        comb.set(p.id, new THREE.Vector3(-c.size[0] / 2 + 0.024 + LOOK[p.type].d, y, p.pos[2] + 0.034));
+        y += half;
+      }
+    }
+    const focus = new Batch();
     const heldDst = heldSrc !== null && this.ports.get(heldSrc)?.side === 'dst';
     const heldType = heldSrc ? (this.ports.get(heldSrc)?.type ?? null) : null;
     this.heldType = heldType;
@@ -262,7 +318,7 @@ export class CableView {
           const qpos = vec(q.pos);
           const e1 = qpos.clone().addScaledVector(qa, l.d);
           const tied = isTied(m, p.id);
-          const pts = this.route(p, e1, qa, tied, xMin);
+          const pts = (tied ? this.routeBehind(p, e1, qa) : null) ?? this.route(p, e1, qa, tied, xMin);
           const curve = this.tube(b, pts, p.type);
           this.connector(b, { type: p.type, pos, axis }, 'plug');
           this.connector(b, { type: p.type, pos: qpos, axis: qa }, 'plug');
@@ -277,20 +333,40 @@ export class CableView {
             tip.set(pos.x - 0.05, pos.y - 0.012, pos.z + 0.012);
             mid.set(pos.x - 0.02, pos.y + 0.006, pos.z + l.d + 0.006);
           }
-          tip.clamp(this.lo, this.hi).addScaledVector(axis, tip.dot(axis) > this.hi.dot(axis) - l.d && axis.z > 0 ? -l.d : 0);
-          this.tube(b, this.inside([pos, mid, tip.clone()]), p.type);
+          const spot = comb.get(p.id);
+          const face = spot ? SOCKET_AXIS : axis;
+          if (spot) {
+            tip.copy(spot);
+            this.tube(b, dedupe([pos, pos.clone().addScaledVector(axis, l.d + 0.004), tip.clone().add(new THREE.Vector3(0.03, 0, -0.004)), tip.clone()]), p.type);
+          } else {
+            tip.clamp(this.lo, this.hi).addScaledVector(axis, tip.dot(axis) > this.hi.dot(axis) - l.d && axis.z > 0 ? -l.d : 0);
+            this.tube(b, this.inside([pos, mid, tip.clone()]), p.type);
+          }
           this.connector(b, { type: p.type, pos, axis }, 'plug');
-          this.connector(b, { type: p.type, pos: tip, axis }, 'stub');
-          if (heldDst && heldType === p.type) glowAt(p.type, axis, tip);
-          const tag = new THREE.Sprite(tagMat(p.type));
-          tag.scale.set(0.05, 0.0125, 1);
-          tag.position.copy(tip).addScaledVector(axis, l.d * 0.5).add(new THREE.Vector3(0, 0.022 + (this.tagN++ % 3) * 0.014, 0));
-          content.add(tag);
-          proxyPos = tip.clone().addScaledVector(axis, l.d * 0.5);
+          this.connector(b, { type: p.type, pos: tip, axis: face }, 'stub');
+          const match = heldDst && heldType === p.type;
+          if (match) {
+            glowAt(p.type, face, tip);
+            this.targets.push({ id: p.id, pos: tip.clone(), axis: face });
+          }
+          // name tag: beside the plug in the column, above it elsewhere; only the useful ones while a cable is in the hand
+          if (!heldType || match) {
+            const mat = tagMat(p.type);
+            const tag = new THREE.Sprite(match ? (onTop(mat) as THREE.SpriteMaterial) : mat);
+            if (match) tag.renderOrder = 40;
+            tag.scale.set(0.05, 0.0125, 1);
+            tag.position.copy(tip).addScaledVector(face, l.d * 0.5).add(spot ? new THREE.Vector3(0, 0, -(l.w / 2 + 0.03)) : new THREE.Vector3(0, 0.022 + (this.tagN++ % 3) * 0.014, 0));
+            content.add(tag);
+            if (spot) this.combTags.push(tag);
+          }
+          proxyPos = tip.clone().addScaledVector(face, l.d * 0.5);
         }
       } else if (!used.has(p.id)) {
         this.connector(b, { type: p.type, pos, axis }, 'socket');
-        if (!heldDst && heldType === p.type) glowAt(p.type, axis, pos);
+        if (!heldDst && heldType === p.type) {
+          glowAt(p.type, axis, pos);
+          this.targets.push({ id: p.id, pos: pos.clone(), axis });
+        }
         if (p.id.startsWith('mb:')) {
           const l = LOOK[p.type];
           const lw = 0.032;
@@ -307,17 +383,12 @@ export class CableView {
       this.proxies.push(proxy);
     }
     b.build(content, this.geos);
-    if (heldType) {
-      const before = content.children.length;
-      glow.build(content, this.geos);
-      const mesh = content.children[before] as THREE.Mesh | undefined;
-      if (mesh) {
-        const mat = glowMat();
-        mesh.onBeforeRender = () => {
-          mat.opacity = 0.35 + 0.3 * Math.sin(performance.now() / 160);
-        };
-        mesh.castShadow = false;
-      }
+    if (this.targets.length) {
+      const g = new THREE.Group();
+      glow.build(g, this.geos, 11);
+      focus.build(g, this.geos, 12);
+      content.add(g);
+      this.focus = g;
     }
   }
 
@@ -333,34 +404,37 @@ export class CableView {
   }
 
   /** The cable the player is holding follows `end` (case-local). */
-  setHeld(srcId: string | null, end: THREE.Vector3 | null): void {
+  setHeld(srcId: string | null, cursor: THREE.Vector3 | null, target: Target | null = null): void {
     for (const ch of [...this.held.children]) this.held.remove(ch);
     for (const g of this.heldGeos) g.dispose();
     this.heldGeos = [];
     const p = srcId ? this.ports.get(srcId) : undefined;
-    if (!p || !end) return;
+    if (!p || !cursor) {
+      this.snapped = false;
+      return;
+    }
+    const axis = target?.axis ?? SOCKET_AXIS;
+    // hop onto the matching end and wait right in front of it, so a click visibly pushes it in
+    if (target) cursor.copy(target.pos).addScaledVector(target.axis, LOOK[p.type].d + 0.012);
+    if (this.snapped) this.snap.lerp(cursor, target ? 0.35 : 0.6);
+    else this.snap.copy(cursor);
+    this.snapped = true;
+    const end = this.snap.clone();
     const l = LOOK[p.type];
     const p0 = new THREE.Vector3(...p.pos);
     const a0 = new THREE.Vector3(...p.axis);
     const s = p0.clone().addScaledVector(a0, l.d);
     const out = s.clone().addScaledVector(a0, 0.05);
-    const back = end.clone().addScaledVector(SOCKET_AXIS, l.d);
+    const back = end.clone().addScaledVector(axis, l.d);
     const mid = out.clone().add(back).multiplyScalar(0.5);
     mid.y -= 0.02 + 0.1 * out.distanceTo(back);
     const b = new Batch();
-    this.tube(b, dedupe([p0, s, out, mid, back.clone().addScaledVector(SOCKET_AXIS, 0.03), back]), p.type);
-    this.connector(b, { type: p.type, pos: end, axis: SOCKET_AXIS }, 'held');
+    this.tube(b, dedupe([p0, s, out, mid, back.clone().addScaledVector(axis, 0.03), back]), p.type);
+    this.connector(b, { type: p.type, pos: end, axis: axis }, 'held');
     this.connector(b, { type: p.type, pos: p0, axis: a0 }, 'plug');
-    b.build(this.held, this.heldGeos);
-    const halo = new THREE.Mesh(
-      new THREE.BoxGeometry(l.w + 0.01, l.h + 0.01, l.d + 0.01),
-      new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, opacity: 0.4, depthWrite: false }),
-    );
-    halo.quaternion.copy(orient(SOCKET_AXIS));
-    halo.position.copy(end).addScaledVector(SOCKET_AXIS, l.d / 2);
-    this.heldGeos.push(halo.geometry);
-    this.held.add(halo);
-    const tag = new THREE.Sprite(tagMat(p.type));
+    b.build(this.held, this.heldGeos, 20);
+    const tag = new THREE.Sprite(onTop(tagMat(p.type)) as THREE.SpriteMaterial);
+    tag.renderOrder = 41;
     tag.scale.set(0.07, 0.0175, 1);
     tag.position.copy(end).add(new THREE.Vector3(0, 0.03, 0));
     this.held.add(tag);
@@ -377,6 +451,9 @@ export class CableView {
     for (const g of this.geos) g.dispose();
     this.geos = [];
     this.proxies = [];
+    this.targets = [];
+    this.combTags = [];
+    this.focus = null;
     this.ports.clear();
   }
 }

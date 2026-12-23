@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { ALL_ITEM_KINDS } from '../data/items';
-import { boardToCase, caseOf, rearSlots, slotsFor } from '../sim/machine/layout';
-import { buildCaseDetail, disposeDetail } from './models/caseDetail';
+import { boardToCase, cardSlots, caseOf, moboOf, mountedDef, slotsFor } from '../sim/machine/layout';
+import { buildCaseDetail, disposeDetail, type DetailInput } from './models/caseDetail';
+import { gpuOutputs } from './models/gpu';
 import { stickParts } from './models/items';
 import { buildKeyboard } from './models/keyboard';
 import { buildDeskPad, buildMouse } from './models/mouse';
@@ -350,10 +351,16 @@ export class RigWorld {
     }
     // rear: graphics card outputs
     const gpuSlot = slot('pcie-0');
-    if (gpuSlot && state.build.mounts['pcie-0']) {
-      this.addPort('pc-hdmi-gpu', g, gpuSlot.pos[0], (rearSlots(c).ys[0] ?? gpuSlot.pos[1] + 0.0258) + 0.0042, rear, '-z', 0.032);
+    const card = mountedDef(state.build, state.parts, 'pcie-0');
+    const board = moboOf(state.build, state.parts);
+    let gpu: DetailInput['gpu'] = null;
+    if (gpuSlot && board && card?.category === 'gpu') {
+      const ys = cardSlots(c, board.formFactor);
+      const xs = gpuOutputs(card).map((z) => gpuSlot.pos[0] - 0.0235 - z / 1000); // see partPose
+      this.addPort('pc-hdmi-gpu', g, xs.pop()!, ys[0], rear, '-z', 0.032);
+      gpu = { ys, otherX: xs };
     }
-    const detail = buildCaseDetail({ c, mobo: !!state.build.mounts['mobo'], gpu: !!state.build.mounts['pcie-0'], psu: psu && hasPsu ? { pos: [psu.pos[0], psu.pos[1], psu.pos[2]], size: [psu.size[0], psu.size[1], psu.size[2]] } : null });
+    const detail = buildCaseDetail({ c, mobo: !!state.build.mounts['mobo'], gpu, psu: psu && hasPsu ? { pos: [psu.pos[0], psu.pos[1], psu.pos[2]], size: [psu.size[0], psu.size[1], psu.size[2]] } : null });
     g.add(detail);
     void w;
     // cables that lost their port (part removed) are pulled out

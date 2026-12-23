@@ -46,7 +46,7 @@ export function boardCenter(c: CaseDef, ff: FormFactor): Vec3t {
   return boardToCase(c, ff, { u: L.u / 2, v: L.v / 2 });
 }
 
-const maxFf = (c: CaseDef): FormFactor => (c.formFactors.includes('atx') ? 'atx' : c.formFactors.includes('matx') ? 'matx' : 'itx');
+export const maxFf = (c: CaseDef): FormFactor => (c.formFactors.includes('atx') ? 'atx' : c.formFactors.includes('matx') ? 'matx' : 'itx');
 
 /** Where the power supply sits (floor of the case, against the rear wall). */
 export function psuBay(c: CaseDef): { pos: Vec3t; size: Vec3t } {
@@ -55,20 +55,56 @@ export function psuBay(c: CaseDef): { pos: Vec3t; size: Vec3t } {
   return { size, pos: [0, -h / 2 + WALL + size[1] / 2, -d / 2 + WALL + size[2] / 2] };
 }
 
+/** A rubber-lipped opening in the motherboard tray (center z / y, size along z / y). Cables pass through it to the back. */
+export interface TrayHole { z: number; y: number; w: number; h: number; side: boolean }
+
+/** Cable openings of the tray: next to the board, above and below it, and one in front of the power supply. */
+export function trayHoles(c: CaseDef): TrayHole[] {
+  const [w, h, d] = c.size;
+  const L = BOARD_LAYOUTS[maxFf(c)];
+  const yAt = (v: number): number => h / 2 - c.topGapMm / 1000 - v / 1000;
+  const zAt = (u: number): number => -d / 2 + WALL + u / 1000;
+  const bay = psuBay(c);
+  const psuTop = bay.pos[1] + bay.size[1] / 2;
+  const out: TrayHole[] = [];
+  const zc = zAt(L.u) + 0.02;
+  if (zc + 0.016 < d / 2 - 0.0195) {
+    for (const v of [62, 142, 222]) {
+      if (v + 40 > L.v + 10 || yAt(v) - 0.036 < -h / 2 + 0.03) continue;
+      out.push({ z: zc, y: yAt(v), w: 0.022, h: 0.062, side: true });
+    }
+  }
+  if (c.topGapMm >= 30) for (const u of [55, 170]) out.push({ z: zAt(u), y: yAt(-15), w: 0.05, h: 0.013, side: false });
+  const yb = yAt(L.v + 12);
+  if (yb - 0.012 > psuTop) for (const u of [60, 150]) out.push({ z: zAt(u), y: yb, w: 0.05, h: 0.013, side: false });
+  if (w / 2 - WALL > bay.size[0] / 2 + 0.008) out.push({ z: bay.pos[2] + bay.size[2] / 2, y: -h / 2 + WALL + 0.042, w: 0.03, h: 0.056, side: false });
+  return out;
+}
+
 /** Screw offsets from the center of a power supply's rear plate (`w` = visible plate width). */
 export function psuScrewAt(w: number, h: number): [number, number] {
   return [Math.min(w > 0.13 ? 0.058 : 0.0545, w / 2 - 0.006), (0.03 * h) / 0.086];
 }
 
+/** All boards share one grid of expansion slots, like real ones: the first slot sits here (mm below the board's top edge). */
+const SLOT_V = 154.68;
+const SLOT_PITCH = 20.32;
+
+/** Centers of the two rear covers that the graphics card's bracket replaces. The upper one is level with the card's outputs. */
+export function cardSlots(c: CaseDef, ff: FormFactor): [number, number] {
+  const { ys } = rearSlots(c);
+  const k = Math.min(Math.round((BOARD_LAYOUTS[ff].pcie.v - SLOT_V) / SLOT_PITCH), Math.max(0, ys.length - 1));
+  return [ys[k]!, ys[k]! - SLOT_PITCH / 1000];
+}
+
 /** Expansion slots of the rear wall: center height of each cover (top first), the covers' x range and the screw tab at their open end. */
 export function rearSlots(c: CaseDef): { ys: number[]; x0: number; x1: number; screwX: number } {
-  const slotY = boardToCase(c, maxFf(c), BOARD_LAYOUTS[maxFf(c)].pcie)[1];
   const psu = psuBay(c);
   const floor = psu.pos[1] + psu.size[1] / 2 + 0.006;
   const ys: number[] = [];
-  for (let k = 0; k < 7; k++) {
-    const y = slotY + 0.0258 - k * 0.02032;
-    if (y - 0.0089 > floor) ys.push(y);
+  for (let k = 0; k < 8; k++) {
+    const y = c.size[1] / 2 - c.topGapMm / 1000 - (SLOT_V + k * SLOT_PITCH) / 1000 - 0.0062;
+    if (k === 0 || y - 0.0089 > floor) ys.push(y);
   }
   const plane = boardPlaneX(c);
   const screwX = Math.max(plane - 0.126, -c.size[0] / 2 + 0.008);
@@ -167,8 +203,8 @@ export function fastenersFor(m: MachineState, parts: Parts): FastenerDef[] {
     const BL = BOARD_LAYOUTS[mb.formFactor];
     BL.holes.forEach((p, i) => out.push({ id: `mb-${i}`, type: 'mobo', tool: 'ph2', requires: 'mobo', pos: boardToCase(c, mb.formFactor, p, 0.0002), axis: [-1, 0, 0], label: 'Motherboard screw' }));
     BL.m2.slice(0, mb.m2Slots).forEach((p, i) => out.push({ id: `m2s-${i}`, type: 'm2', tool: 'ph1', requires: `m2-${i}`, pos: boardToCase(c, mb.formFactor, { u: p.u + BL.m2Len / 2 + 3, v: p.v }, 0.004), axis: [-1, 0, 0], label: 'M.2 screw' }));
-    const rs = rearSlots(c); // the card's bracket covers the top two slots
-    for (const k of [0, 1]) out.push({ id: `gpus-${k}`, type: 'bracket', tool: 'ph2', requires: 'pcie-0', pos: [rs.screwX, rs.ys[k] ?? rs.ys[0]!, -d / 2 - 0.002], axis: [0, 0, -1], label: 'Expansion bracket screw' });
+    const ys = cardSlots(c, mb.formFactor);
+    for (const k of [0, 1]) out.push({ id: `gpus-${k}`, type: 'bracket', tool: 'ph2', requires: 'pcie-0', pos: [rearSlots(c).screwX, ys[k]!, -d / 2 - 0.002], axis: [0, 0, -1], label: 'Expansion bracket screw' });
   }
   const psu = slotsFor(m, parts).find((s) => s.id === 'psu');
   if (psu) {

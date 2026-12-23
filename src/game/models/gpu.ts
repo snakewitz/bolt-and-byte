@@ -144,11 +144,14 @@ function bareBack(p: Plan, d: GpuDef, X0: number, end: number, y: number, Z: num
   p.b.merge(q.b);
 }
 
+/** Display outputs along the card's width (mm from its center), the last one is HDMI. */
+export const gpuOutputs = (d: GpuDef): number[] => (d.tier <= 1 ? [-30, -4] : [-40, -18, 4, 26]);
+
 /** Slot bracket: steel plate with display outputs, vent slots and the bent screw tab. */
 function bracket(p: Plan, d: GpuDef, x: number, T: number, Z: number, pcbY: number): void {
   const plate = swatch(d.tier >= 4 ? 0x3a3d43 : 0x9ba1a9, 0.34, 0.92);
   const top = T + 2, bot = top - d.slotWidth * 20.3 + 2;
-  const portZ = d.tier <= 1 ? [-30, -4] : [-40, -18, 4, 26];
+  const portZ = gpuOutputs(d);
   const py = pcbY - 5.4;
   // plate drawn as an outline in y/z with real openings, then stood up across x
   const sheet = new Plan();

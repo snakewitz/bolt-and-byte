@@ -4,8 +4,8 @@ import type { CaseDef } from '../../sim/parts/types';
 import { Builder, swatch } from './atlas';
 import { buildCaseDetail } from './caseDetail';
 import { buildFront } from './caseFront';
-import { buildCage, buildTray, slotCover } from './caseInside';
-import { buildPanel, PANEL_T, SKIRT } from './casePanel';
+import { buildCage, buildTray } from './caseInside';
+import { buildBackPanel, buildPanel, PANEL_T, SKIRT } from './casePanel';
 import { thumbParts } from './fasteners';
 import { socketParts } from './ports';
 import { honeycomb, rect, round, sheet, slotField } from './sheet';
@@ -13,12 +13,15 @@ import { honeycomb, rect, round, sheet, slotField } from './sheet';
 export const WALL = 0.012;
 
 export interface CaseShell {
-  /** Everything except the left side panel. Front = +z, motherboard tray = +x. */
+  /** Everything except the two side panels. Front = +z, motherboard tray = +x. */
   body: THREE.Group;
   /** Left side panel (-x), centered on its own origin. */
   panel: THREE.Mesh;
   /** Where the panel's origin sits when attached. */
   panelAnchor: THREE.Vector3;
+  /** Right side panel (+x), behind the motherboard tray. */
+  back: THREE.Mesh;
+  backAnchor: THREE.Vector3;
 }
 
 /** Steel chassis: rear wall with cut-outs, skins with folded edges and shadow gaps, feet, tray, cage and front. */
@@ -30,7 +33,6 @@ function buildBody(d: CaseDef): THREE.Mesh[] {
   const paint = swatch(d.color, 0.42, 0.25);
   const chassis = swatch(white ? 0x7f858d : 0x33373e, 0.5, 0.4);
   const dark = swatch(0x0c0d10, 0.85);
-  const cover = swatch(white ? 0x6d737b : 0x24272c, 0.45, 0.6);
   const floor = -hh + WALL;
   const bay = psuBay(d);
   const slots = rearSlots(d);
@@ -53,8 +55,7 @@ function buildBody(d: CaseDef): THREE.Mesh[] {
   holes.push(...honeycomb(-0.06, fy - 0.06, 0.06, fy + 0.06, 0.0085, (u, y) => Math.hypot(u, y - fy) < fr && -u < ioX0 - 0.006 && -u > -hw + 0.03 && y > slotTop + 0.008 && y < hh - 0.008));
   if (fan) for (const s of [-1, 1]) holes.push(round(0.0525, fy + s * 0.0525, 0.0021));
   sheet(b, paint, 'z-', -hd, [-hw + 0.0016, floor - 0.0012, hw - 0.0125, hh - 0.0014], holes);
-  // slot covers from the third slot down (the top two belong to the graphics card, see caseDetail)
-  slots.ys.forEach((y, i) => i > 1 && slotCover(b, cover, slots.x0, slots.x1, y, -hd));
+  // the slot covers depend on the graphics card, see caseDetail
   // folded return flange around the rear edge
   b.box(0.0012, h - 0.022, 0.012, chassis, -hw + 0.0132, 0.004, -hd + 0.0074, 0);
 
@@ -67,7 +68,6 @@ function buildBody(d: CaseDef): THREE.Mesh[] {
   sheet(b, paint, 'y+', hh, top, vents);
   b.box(0.0014, 0.009, z1 + hd, paint, hw - 0.0035, hh - 0.0052, (z1 - hd) / 2, 0.0004); // folded edges
   b.box(top[2] - top[0], 0.008, 0.0012, paint, (top[0] + top[2]) / 2, hh - 0.0046, -hd + 0.0007, 0.0004);
-  b.box(0.0018, h - SKIRT - 0.0004, z1 + hd - 0.001, paint, hw - 0.0009, SKIRT / 2, (z1 - hd) / 2, 0.0008); // right side panel
   b.box(0.0105, 0.0012, z1 + hd - 0.004, paint, hw - 0.0062, -hh + SKIRT + 0.0008, (z1 - hd) / 2, 0.0003);
   // floor with an intake below the power supply, dust filter frame, feet
   const [, , pz] = bay.pos;
@@ -112,19 +112,20 @@ export function buildCaseShell(d: CaseDef): CaseShell {
     m.userData['shell'] = true;
     body.add(m);
   }
-  return { body, panel: buildPanel(d), panelAnchor: new THREE.Vector3(-d.size[0] / 2 + PANEL_T / 2, 0, 0) };
+  return { body, panel: buildPanel(d), panelAnchor: new THREE.Vector3(-d.size[0] / 2 + PANEL_T / 2, 0, 0), back: buildBackPanel(d), backAnchor: new THREE.Vector3(d.size[0] / 2 - 0.0018, 0, 0) };
 }
 
 /** Closed case as a carriable item (body + attached panel, blanking plates and thumbscrews). */
 export function buildCaseItem(d: CaseDef): THREE.Group {
-  const { body, panel, panelAnchor } = buildCaseShell(d);
+  const { body, panel, panelAnchor, back, backAnchor } = buildCaseShell(d);
   panel.position.copy(panelAnchor);
-  body.add(panel);
+  back.position.copy(backAnchor);
+  body.add(panel, back);
   const [w, h, dd] = d.size;
   const extra = new Builder();
   for (const y of [h / 2 - 0.018, -h / 2 + 0.2 * h]) extra.merge(thumbParts(), -w / 2 + 0.016, y, -dd / 2 - 0.0012, -Math.PI / 2);
   extra.merge(socketParts('usb'), -0.03, h / 2 - 0.035, dd / 2 + 0.0005);
-  buildCaseDetail({ c: d, mobo: false, gpu: false, psu: null }, extra);
+  buildCaseDetail({ c: d, mobo: false, gpu: null, psu: null }, extra);
   body.add(extra.build());
   return body;
 }

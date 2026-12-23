@@ -7,6 +7,8 @@ export interface BenchState {
   /** Lying on its right side so the left panel faces up. */
   laid: boolean;
   panelOff: boolean;
+  /** Right side panel (behind the motherboard tray) taken off. */
+  backOff?: boolean;
 }
 
 export const BENCH_DEFAULT: BenchState = { yaw: 0, laid: false, panelOff: false };

@@ -1,3 +1,4 @@
+import type { Target } from './cableFocus';
 import * as THREE from 'three';
 import { getPart } from '../data/parts';
 import { TOOLS } from '../data/tools';
@@ -58,11 +59,14 @@ export class BuildController {
   private warned: string | null = null;
   private cool = false;
   private lostFor = 0;
+  /** Matching cable end the player aims at while holding a cable. */
+  private target: Target | null = null;
+  private tying = false;
   /** Port that keeps the plugged end of the cable in the hand: a cable's own end, or the socket that was clicked first. */
   heldCable: string | null = null;
 
   constructor(private d: BuildDeps) {
-    d.machine.panelBlocked = () => (panelLocked(d.state.build) ? 'Undo the side panel thumbscrews first' : !d.machine.panelClosed && tooMessyToClose(d.state.build) ? 'The loose cables push the panel open. Tie some of them down first (E on a plugged cable).' : null);
+    d.machine.panelBlocked = () => (panelLocked(d.state.build) ? 'Undo the side panel thumbscrews first' : d.machine.leftOff && tooMessyToClose(d.state.build) ? 'The loose cables push the panel open. Press V to tie them all down.' : null);
     const def = this.caseDef();
     d.machine.setCase(def);
   }
@@ -109,7 +113,8 @@ export class BuildController {
   /** Describe the target under the ray (also drives the slot ghost preview). */
   hover(ray: THREE.Ray, tool: HotbarTool): Hover | null {
     const { state, view, machine } = this.d;
-    const hit = view.pick(ray, machine.panelClosed);
+    this.target = this.heldCable && !machine.panelClosed ? view.cables.aim(ray) : null;
+    const hit: Hit | null = this.target ? { kind: 'port', id: this.target.id, dist: 0.05 } : view.pick(ray, machine.panelClosed);
     view.setHoverFastener(hit?.kind === 'fastener' ? hit.id : null);
     if (!hit) {
       view.hideGhost();
@@ -138,7 +143,7 @@ export class BuildController {
         } else if (connected) lines.push('LMB \u2013 Unplug');
         else lines.push(p.side === 'src' ? 'LMB \u2013 Pick up cable' : 'LMB \u2013 Plug in a cable');
         const tieSrc = p.side === 'src' ? p.id : dstSrc;
-        if (!this.heldCable && tieSrc) lines.push(isTied(m, tieSrc) ? 'E \u2013 Cut the cable tie' : `E \u2013 Tie the cable down (${state.ties} ties left)`);
+        if (!this.heldCable && tieSrc) lines.push(isTied(m, tieSrc) ? 'E \u2013 Cut the cable tie' : `E \u2013 Tie the cable down (V ties all of them)`);
         if (tool === 'loupe') lines.push(`\u{1F50D} ${loupeAt(m, state.parts, { port: p.id }) ?? 'Looks fine.'}`);
         if (tool === 'multimeter') lines.push(`\u{1F4DF} ${meterAt(m, state.parts, state.rig, { port: p.id }) ?? 'Nothing to measure here.'}`);
         return { hit, name: `${p.label} [${CONN_LABEL[p.type]}]${connected ? ' (plugged)' : ''}`, lines, object: null };
@@ -175,6 +180,7 @@ export class BuildController {
       case 'shell': {
         const c = this.caseDef();
         const lines = ['LMB drag \u2013 rotate'];
+        if (hit.id !== 'shell') lines.push(hit.id === 'back' ? 'X \u2013 Take the back panel off' : panelLocked(m) ? 'Undo the 2 thumbscrews on the back, then X opens it' : 'X \u2013 Take the side panel off');
         if (!held && c) lines.push(canRemoveCase(m).ok ? 'E \u2013 Lift case off the bench' : 'Take all parts out of the case first (E)');
         return { hit, name: c ? c.name : 'Build spot', lines, object: null };
       }
@@ -252,6 +258,7 @@ export class BuildController {
     const other = src ? m.cables[src] : undefined;
     if (src && other) {
       // the clicked end comes loose, the other end stays plugged in
+      if (isTied(m, src)) state.ties++;
       unplug(m, src);
       this.heldCable = p.side === 'src' ? other : src;
     } else {
@@ -275,7 +282,7 @@ export class BuildController {
   followCursor(ray: THREE.Ray, h: Hover | null): void {
     if (!this.heldCable) return this.d.view.cables.setHeld(null, null);
     const pt = ray.at(Math.max(0.1, (h?.hit.dist ?? 0.5) - 0.02), new THREE.Vector3());
-    this.d.view.cables.setHeld(this.heldCable, this.d.machine.tilt.worldToLocal(pt));
+    this.d.view.cables.setHeld(this.heldCable, this.d.machine.tilt.worldToLocal(pt), h?.hit.kind === 'port' ? this.target : null);
   }
 
   /** Does E do something special on this target (tie a cable, swap the battery, lift an empty case)? Otherwise E turns the PC. */
@@ -327,6 +334,32 @@ export class BuildController {
     this.d.toast('A tiny static snap jumps from your fingertip to the part. (An ESD strap would have prevented that.)');
   }
 
+  /** V: tie down every loose cable, one satisfying click after the other. */
+  async tidyAll(): Promise<void> {
+    const { state, audio, toast } = this.d;
+    const m = state.build;
+    if (this.tying || this.heldCable || !m.caseUid) return;
+    if (this.d.machine.panelClosed) return toast('Open the PC first (X)');
+    const loose = Object.keys(m.cables).filter((s) => !isTied(m, s));
+    if (!loose.length) return toast(Object.keys(m.cables).length ? 'All cables are already tidy' : 'There are no plugged cables to tidy');
+    this.tying = true;
+    for (const src of loose) {
+      if (state.build !== m || !m.cables[src]) continue;
+      if (state.ties <= 0) {
+        this.fail('No cable ties left. You can buy more on the tablet.');
+        break;
+      }
+      state.ties--;
+      setTied(m, src, true);
+      audio.clack(0.35);
+      this.invalidate();
+      if (!this.instant) await new Promise((r) => setTimeout(r, 130));
+    }
+    this.tying = false;
+    if (loose.every((s) => isTied(m, s))) audio.seat();
+    toast(`Cable tidiness: ${tidiness(m)}/100`);
+  }
+
   private toggleTie(portId: string): void {
     const { state } = this.d;
     const m = state.build;
@@ -336,9 +369,10 @@ export class BuildController {
     if (!src || !m.cables[src]) return this.fail('Plug the cable in first, then tie it down');
     if (isTied(m, src)) {
       setTied(m, src, false);
+      state.ties++; // ties are reusable
       this.d.audio.clack(0.2);
     } else {
-      if (state.ties <= 0) return this.fail('No cable ties left. More arrive with the marketplace.');
+      if (state.ties <= 0) return this.fail('No cable ties left. You can buy more on the tablet.');
       state.ties--;
       setTied(m, src, true);
       this.d.audio.clack(0.5);

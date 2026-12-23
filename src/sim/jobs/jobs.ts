@@ -121,11 +121,24 @@ const slotOf = (m: MachineState, parts: Parts, pred: (inst: PartInstance) => boo
 /** Some faults only make sense on some builds (e.g. a graphics power cable needs a card that has one). */
 export function faultApplies(id: FaultId, tpl: Template): boolean {
   if (id === 'pcie-missing') return (getPart(tpl.gpu) as { power?: string[] }).power?.length !== 0;
-  // a much oversized cooler shrugs off dust and old paste
-  if (id === 'dust' || id === 'paste-dried') return (getPart(tpl.cooler) as CoolerDef).tdpRating <= (getPart(tpl.cpu) as CpuDef).tdp * 2.4;
+  // a much oversized cooler shrugs these off, and then the PC would never switch off like the customer says
+  const spare = (getPart(tpl.cooler) as CoolerDef).tdpRating / (getPart(tpl.cpu) as CpuDef).tdp;
+  if (id === 'dust' || id === 'paste-dried') return spare <= 2.3;
+  if (id === 'fan-dead' || id === 'cpu-fan-unplugged') return spare <= 2.8;
   if (id === 'sata-data-missing') return tpl.storage.slot.startsWith('bay');
   return true;
 }
+
+/** Faults that sit on the same thing: only one of each group per PC, two would overwrite or hide each other. */
+const FAULT_GROUPS: FaultId[][] = [
+  ['psu-dead', 'psu-weak'],
+  ['cpu-pins', 'vrm-burnt', 'bulging-caps', 'cmos-battery'],
+  ['ram-bad', 'ram-loose', 'xmp-unstable'],
+  ['ssd-dead', 'os-corrupt', 'drivers-missing', 'malware'],
+  ['fan-dead', 'cpu-fan-unplugged', 'dust', 'paste-dried'],
+  ['gpu-short', 'pcie-missing'],
+];
+export const faultsClash = (a: FaultId, b: FaultId): boolean => a === b || FAULT_GROUPS.some((g) => g.includes(a) && g.includes(b));
 
 /** Inject a fault into a healthy machine. */
 export function applyFault(id: FaultId, m: MachineState, parts: Record<string, PartInstance>): void {
@@ -240,7 +253,7 @@ export function generateJob(rng: Rng, tier: number, nextUid: () => string, now: 
       const total = eligible.reduce((a, f) => a + f.weight, 0);
       let r = rng.next() * total;
       const pick = eligible.find((f) => (r -= f.weight) <= 0) ?? eligible[0]!;
-      if (!faults.includes(pick.id)) faults.push(pick.id);
+      if (!faults.some((f) => faultsClash(f, pick.id))) faults.push(pick.id);
     }
   }
   let fair = DIAGNOSIS_FEE;
@@ -248,7 +261,7 @@ export function generateJob(rng: Rng, tier: number, nextUid: () => string, now: 
     const def = FAULTS[id];
     fair += def.labor;
     if (def.replaces) {
-      const slot = def.replaces === 'psu' ? 'psu' : def.replaces === 'gpu' ? 'pcie-0' : def.replaces === 'ram' ? 'dimm-0' : def.replaces === 'mobo' ? 'mobo' : def.replaces === 'cooler' ? 'cooler' : slotsFor(m, parts).find((s) => s.kind === 'm2' || s.kind.startsWith('bay'))?.id;
+      const slot = def.replaces === 'psu' ? 'psu' : def.replaces === 'gpu' ? 'pcie-0' : def.replaces === 'ram' ? 'dimm-0' : def.replaces === 'mobo' ? 'mobo' : def.replaces === 'cooler' ? 'cooler' : slotsFor(m, parts).find((s) => m.mounts[s.id] && (s.kind === 'm2' || s.kind.startsWith('bay')))?.id;
       if (slot && m.mounts[slot]) fair += Math.round(getPart(parts[m.mounts[slot]!]!.defId).price * 1.1);
     }
   }
@@ -257,7 +270,8 @@ export function generateJob(rng: Rng, tier: number, nextUid: () => string, now: 
   const trait: Trait = r < 0.45 ? 'normal' : r < 0.6 ? 'patient' : r < 0.75 ? 'impatient' : r < 0.87 ? 'cheap' : 'generous';
   const returning = !!force?.regulars?.length && rng.chance(0.3);
   const budgetMul = (trait === 'cheap' ? 0.8 : trait === 'generous' ? 1.15 : 1) * (returning ? 1.1 : 1);
-  const symptom = FAULTS[faults[0]!].symptoms[rng.int(0, FAULTS[faults[0]!].symptoms.length - 1)]!;
+  // the customer mentions every problem, so a second one is never a nasty surprise
+  const symptom = faults.map((id) => rng.pick(FAULTS[id].symptoms)).join(' Oh, and before that: ');
   const job: Job = {
     id: `job-${jobNo}`,
     trait,

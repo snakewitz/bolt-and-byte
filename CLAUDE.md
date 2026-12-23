@@ -9,6 +9,10 @@ First-person 3D PC repair shop simulator (PC Building Simulator, but deeper: dia
 - Token budget is tight (Pro plan): small vertical slices, edit don't rewrite, read only what's needed, short replies, screenshots only for visual milestones (<= 960x540).
 - Read `docs/STATUS.md` first, then only the needed sections of `docs/GDD.md`. Never start the next phase unless asked. Phase prompts: `docs/prompts/2_PHASE_PROMPTS.md`.
 
+## Game feel (user's rule)
+- **Cozy, relaxing and satisfying, never a challenge.** The player should not fight the controls: no fiddly aiming, nothing blocked by things in the way, generous snapping, clear glow hints, one-key helpers for chores, a nice sound for every action.
+- Playable without any technical knowledge.
+
 ## Stack & commands
 TypeScript (strict) + Vite + Three.js, DOM/CSS UI (no React), Vitest, Playwright-core smoke test.
 - `npm run dev` | `npm test` | `npm run typecheck` | `npm run build` | `npm run smoke` | `start-game.bat` (Windows, double-click)

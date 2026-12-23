@@ -78,14 +78,16 @@ const QUALITY: Record<Quality, { shadowMap: number; pixelRatioCap: number; ao: b
 const GAME_MIN_PER_SEC = 0.2;
 const CENTER = new THREE.Vector2(0, 0);
 const BENCH_KEYS: [string, string][] = [
-  ['C', 'Change view (inside / front / rear)'],
+  ['C', 'Change view (inside / behind the board / front / rear)'],
   ['RMB', 'Orbit the camera'],
   ['Wheel', 'Zoom'],
   ['LMB', 'Drag: rotate PC \u00b7 Click: buttons, plug cables \u00b7 Hold: screws'],
-  ['Q E', 'Turn the PC left / right (hold; with a cable in hand: E)'],
+  ['Q E', 'Turn the PC left / right (hold)'],
   ['T', 'Turn PC around'],
   ['F', 'Lay the PC down'],
-  ['X', 'Side panel on / off'],
+  ['X', 'Side panel on / off (the side you look at)'],
+  ['V', 'Tie down all cables'],
+  ['G', 'Put the cable in your hand away'],
   ['Space', 'Back to the shop'],
 ];
 
@@ -435,7 +437,7 @@ export class Game {
     const out: { level: 'ok' | 'issue' | 'blocked'; text: string }[] = [{ level: 'ok', text: `${r.mounted} part(s) installed${r.unsecured ? `, ${r.unsecured} screw(s) missing` : ''}${panelLocked(m) ? ' \u00b7 side panel locked' : ''}` }];
     out.push(...r.issues);
     out.push({ level: this.state.esdOn ? 'ok' : 'issue', text: `ESD strap: ${this.state.esdOn ? 'on' : 'off (key 7 puts it on; touching CPU, RAM, GPU or board without it risks a static zap)'}` });
-    out.push({ level: tidiness(m) >= 60 ? 'ok' : 'issue', text: `Cable tidiness: ${tidiness(m)}/100 (E on a plugged cable ties it down; ${this.state.ties} ties left)` });
+    out.push({ level: tidiness(m) >= 60 ? 'ok' : 'issue', text: `Cable tidiness: ${tidiness(m)}/100 (V at the open PC ties all cables; ${this.state.ties} ties left)` });
     const bin = Object.entries(this.state.screwBin).map(([k, v]) => `${k} ${v}`).join(' \u00b7 ');
     out.push({ level: 'ok', text: `Screw bin: ${bin}` });
     return out;
@@ -739,6 +741,13 @@ export class Game {
     return (id === 'pc-power-btn' || id === 'pc-psu-switch' || id === 'mon-power') && this.interaction.availableActions(this.mode).some((a) => a.key === 'LMB');
   }
 
+  /** X works on the panel under the cursor, otherwise on the side that faces the camera. */
+  private sideToToggle(): 'left' | 'back' {
+    const h = this.hover?.hit;
+    if (h?.kind === 'shell' && h.id !== 'shell') return h.id;
+    return this.machine.sideFacing(this.camera.position);
+  }
+
   /** A cable end hangs on the cursor (inside or outside the PC): Q / E only turn the PC then. */
   private get holdingCable(): boolean {
     return this.build.heldCable !== null || this.rigWorld.holdingCable;
@@ -772,11 +781,15 @@ export class Game {
       else if (mode === 'bench' && (this.hover || this.holdingCable)) { /* E turns the PC (see above); LMB plugs cables */ }
       else this.interaction.trigger('E', mode);
     }
+    if (k.wasPressed('KeyV') && mode === 'bench') void this.build.tidyAll();
     if (k.wasPressed('KeyT') && mode === 'bench') this.machine.turnAround();
     if (k.wasPressed('KeyH') && this.overlay === 'none') this.hud.toggleObjective();
     if (k.wasPressed('KeyX') && mode === 'bench') {
       if (!this.machine.caseDef) this.hud.toast('Put a case on the build spot first');
-      else if (this.machine.togglePanel()) this.audio.clack(0.6);
+      else if (this.sideToToggle() === 'back') {
+        this.machine.toggleBack();
+        this.audio.clack(0.6);
+      } else if (this.machine.togglePanel()) this.audio.clack(0.6);
       else this.hud.toast(this.machine.panelBlocked() ?? '');
     }
     if (k.wasPressed(KEY_CODES.RMB)) this.interaction.trigger('RMB', mode);
@@ -855,6 +868,8 @@ export class Game {
     overlay: (o: Overlay): void => this.setOverlay(o),
     togglePanel: (): boolean => this.machine.togglePanel(),
     toggleLaid: (): void => this.machine.toggleLaid(),
+    toggleBack: (): void => this.machine.toggleBack(),
+    tidyAll: (): Promise<void> => this.build.tidyAll(),
     items: (): SaveGame['items'] => this.state.items,
     pickUp: (id: string): void => this.carry.pickUp(id),
     enterBench: (): void => this.enterBench(),

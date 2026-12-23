@@ -71,6 +71,33 @@ function panelGeometry(d: CaseDef): THREE.BufferGeometry {
   return all;
 }
 
+const backCache = new Map<string, THREE.BufferGeometry>();
+/** Right side panel behind the motherboard tray: plain folded steel. Local x: +1.8 mm = outside. No screws, it just clicks off. */
+export function buildBackPanel(d: CaseDef): THREE.Mesh {
+  let g = backCache.get(d.id);
+  if (!g) {
+    const [, h, dd] = d.size;
+    const b = new Builder();
+    const skin = swatch(d.color, 0.42, 0.25);
+    const inside = swatch(d.color === 0xe9e9ec ? 0x8e949c : 0x3a3e45, 0.5, 0.6);
+    const z0 = -dd / 2 + 0.0005;
+    const z1 = dd / 2 - 0.02;
+    const [H, D, cy, cz] = [h - SKIRT - 0.0004, z1 - z0, SKIRT / 2, (z0 + z1) / 2];
+    b.box(0.0018, H, D, skin, 0.0009, cy, cz, 0.0008);
+    b.box(0.0004, H - 0.006, D - 0.006, inside, -0.0002, cy, cz, 0);
+    for (const s of [-1, 1]) {
+      b.box(0.0012, 0.008, D - 0.01, inside, -0.0008, cy + s * (H / 2 - 0.006), cz, 0.0003);
+      b.box(0.0012, H - 0.02, 0.008, inside, -0.0008, cy, cz + s * (D / 2 - 0.006), 0.0003);
+    }
+    b.box(0.0006, 0.09, 0.012, swatch(d.color === 0xe9e9ec ? 0xb9bcc2 : 0x101114, 0.6), 0.0018, cy, z0 + 0.018, 0.0002); // finger grip
+    backCache.set(d.id, (g = b.build().geometry));
+  }
+  const m = new THREE.Mesh(g, atlas().material);
+  m.castShadow = m.receiveShadow = true;
+  m.userData['shell'] = true;
+  return m;
+}
+
 export function buildPanel(d: CaseDef): THREE.Mesh {
   let g = geoCache.get(d.id);
   if (!g) geoCache.set(d.id, (g = panelGeometry(d)));

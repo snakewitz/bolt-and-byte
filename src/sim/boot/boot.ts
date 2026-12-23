@@ -155,7 +155,7 @@ export function simulateBoot(inp: BootInput): BootResult {
   let cooling = cooler ? cooler.tdpRating : 3;
   if (cooler && cooler.kind !== 'stock' && m.paste === null) cooling *= 0.25;
   else if (m.paste !== null) cooling *= 0.25 + 0.75 * m.paste;
-  if (cooler && !r.cpuFan) cooling *= 0.45;
+  if (cooler && !r.cpuFan) cooling *= 0.25;
   if (f('paste-dried')) cooling *= 0.45;
   const coolerUid = m.mounts['cooler'];
   const dust = f('dust') ? 0.75 : Math.max(0, parts[coolerUid ?? '']?.dust ?? 0);

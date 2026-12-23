@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { PARTS } from '../src/data/parts';
 import { checkMount } from '../src/sim/machine/compat';
 import { CASES } from '../src/data/parts/cases';
-import { fastenersFor, psuBay, rearSlots, slotsFor, type Parts } from '../src/sim/machine/layout';
+import { cardSlots, fastenersFor, maxFf, psuBay, slotsFor, type Parts } from '../src/sim/machine/layout';
 import { buildReport, canRemoveCase, canSetFastener, canUnmount, installCase, mountPart, newMachine, panelLocked, removeCase, setFastener, unmountPart } from '../src/sim/machine/machine';
 import type { MachineState } from '../src/sim/machine/types';
 import type { PartInstance } from '../src/sim/parts/types';
@@ -42,7 +42,7 @@ describe('rear screws', () => {
   it.each(CASES.map((c) => [c.id, c] as const))('%s: rear screws lie on their metal tab, inside the wall and clear of each other', (id, c) => {
     withCase(id);
     // only positions matter here: fill the slots without compatibility checks
-    m.mounts['mobo'] = mk('mb-gigabyte-b550-aorus-elite');
+    m.mounts['mobo'] = mk({ atx: 'mb-gigabyte-b550-aorus-elite', matx: 'mb-asus-prime-b450m-a', itx: 'mb-asrock-b550-phantom-itx-ax' }[maxFf(c)]);
     const [w, h, d] = c.size;
     const rear = fastenersFor(m, P()).filter((f) => /^(psus|gpus|thumb)-/.test(f.id));
     expect(rear).toHaveLength(8);
@@ -55,8 +55,11 @@ describe('rear screws', () => {
       expect(-d / 2 - f.pos[2]).toBeLessThan(0.0035);
       for (const o of rear) if (o !== f) expect(Math.hypot(o.pos[0] - f.pos[0], o.pos[1] - f.pos[1]), `${f.id} / ${o.id}`).toBeGreaterThan(0.0105);
     }
-    const s = rearSlots(c);
-    rear.filter((f) => f.id.startsWith('gpus')).forEach((f, k) => expect(f.pos[1]).toBeCloseTo(s.ys[k]!, 6));
+    const ys = cardSlots(c, maxFf(c));
+    rear.filter((f) => f.id.startsWith('gpus')).forEach((f, k) => expect(f.pos[1]).toBeCloseTo(ys[k]!, 6));
+    // the bracket is level with the card behind it: top edge just above the circuit board
+    const card = slotsFor(m, P()).find((x) => x.id === 'pcie-0')!;
+    expect(ys[0] - card.pos[1]).toBeCloseTo(-0.0062, 4);
     const bay = psuBay(c);
     for (const f of rear.filter((x) => x.id.startsWith('psus'))) expect(Math.abs(f.pos[1] - bay.pos[1])).toBeLessThan(bay.size[1] / 2 - 0.005);
   });

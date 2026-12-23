@@ -18,7 +18,7 @@ export class BenchController {
   pitch = 0.62;
   dist = 1.7;
   /** Named camera presets (key C cycles). */
-  view: 'overview' | 'inside' | 'front' | 'rear' = 'overview';
+  view: 'overview' | 'inside' | 'back' | 'front' | 'rear' = 'overview';
   /** Message for the player (e.g. why the panel can not come off). */
   onHint: ((t: string) => void) | null = null;
   private goal: { yaw: number; pitch: number; dist: number; target: THREE.Vector3 } | null = null;
@@ -62,9 +62,9 @@ export class BenchController {
     this.t = 0;
   }
 
-  /** C: overview -> inside the PC -> front -> rear -> overview. */
+  /** C: overview -> inside the PC -> behind the board -> front -> rear -> overview. */
   private cycleView(machine: BenchMachine): void {
-    const order = ['overview', 'inside', 'front', 'rear'] as const;
+    const order = ['overview', 'inside', 'back', 'front', 'rear'] as const;
     this.view = order[(order.indexOf(this.view) + 1) % order.length]!;
     const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
     switch (this.view) {
@@ -78,6 +78,10 @@ export class BenchController {
         this.goal = { yaw: 0, pitch: 1.18, dist: 0.65, target: at(MACHINE.x, 1.0, MACHINE.z) };
         break;
       }
+      case 'back':
+        machine.showBack();
+        this.goal = { yaw: 0, pitch: 0.3, dist: 0.75, target: at(MACHINE.x, 1.13, MACHINE.z) };
+        break;
       case 'front':
         machine.showOutside(false);
         this.goal = { yaw: 0.25, pitch: 0.38, dist: 0.8, target: at(MACHINE.x, 1.1, MACHINE.z) };
@@ -87,7 +91,7 @@ export class BenchController {
         this.goal = { yaw: -0.2, pitch: 0.42, dist: 0.75, target: at(MACHINE.x - 0.05, 1.1, MACHINE.z) };
         break;
     }
-    this.onHint?.({ overview: 'View: whole bench', inside: 'View: inside the PC (top-down)', front: 'View: front of the PC', rear: 'View: rear of the PC (ports)' }[this.view]);
+    this.onHint?.({ overview: 'View: whole bench', inside: 'View: inside the PC (top-down)', back: 'View: behind the motherboard (tied cables run here)', front: 'View: front of the PC', rear: 'View: rear of the PC (ports)' }[this.view]);
   }
 
   private computeOrbit(): void {
