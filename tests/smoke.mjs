@@ -103,15 +103,20 @@ try {
   await shot('3a-closeup');
   await api('autoCable');
   await api('installSoftware');
-  // Wire everything up with the real interactions: take a cable from its box, plug both ends, flip switches, press the button.
-  const plug = async (box, a, b) => {
-    check(await api('act', `disp:${box}`), `take ${box}`);
-    check(await api('act', `port:${a}`), `plug ${a}`);
-    check(await api('act', `port:${b}`), `plug ${b}`);
-    check((await api('held')) === null, `cable ${box} should be used up after plugging ${a} -> ${b}`);
+  // Cables with the real interactions: click a port, the other end hangs on the hand, click the matching port.
+  const plug = async (a, b) => {
+    check(await api('act', `port:${a}`) && (await api('holdingCable')), `clicking ${a} plugs one end in and puts the other into the hand`);
+    await page.waitForTimeout(150);
+    check(await api('act', `port:${b}`) && !(await api('holdingCable')), `clicking ${b} connects the cable from ${a}`);
   };
-  await plug('cable-power', 'strip-0', 'pc-ac');
-  await plug('cable-hdmi', 'pc-hdmi-gpu', 'mon-hdmi');
+  await plug('pc-ac', 'strip-0');
+  await plug('mon-hdmi', 'pc-hdmi-gpu');
+  // inside the PC: pull the 24-pin out at the board, put it back socket first
+  check((await api('clickInner', 'mb:atx24')) === 'psu:atx24', 'clicking a wired socket pulls the cable out');
+  check((await api('clickInner', 'mb:atx24')) === null, 'and clicking it again plugs it back in');
+  await api('clickInner', 'psu:atx24');
+  await api('clickInner', 'psu:atx24');
+  check((await api('machineState')).cables['psu:atx24'] === 'mb:atx24', '24-pin is connected again');
   await api('rotateMachine', Math.PI);
   await api('benchView', 0.8, 0.5, 0.2);
   await page.waitForTimeout(900);

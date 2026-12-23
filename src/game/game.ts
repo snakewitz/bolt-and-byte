@@ -82,7 +82,7 @@ const BENCH_KEYS: [string, string][] = [
   ['RMB', 'Orbit the camera'],
   ['Wheel', 'Zoom'],
   ['LMB', 'Drag: rotate PC \u00b7 Click: buttons, plug cables \u00b7 Hold: screws'],
-  ['Q E', 'Turn the PC left / right (hold, also with a cable in hand)'],
+  ['Q E', 'Turn the PC left / right (hold; with a cable in hand: E)'],
   ['T', 'Turn PC around'],
   ['F', 'Lay the PC down'],
   ['X', 'Side panel on / off'],
@@ -341,7 +341,7 @@ export class Game {
       onChange: () => this.rig?.hardwareChanged(),
     });
     this.rig = new RigController({ state: this.state, view: this.buildView, audio: this.audio, toast: (t) => this.hud.toast(t), hints: () => this.settings.get().hints !== 'off' });
-    this.rigWorld = new RigWorld({ state: this.state, interaction: this.interaction, carry: this.carry, items, machine: this.machine, rig: this.rig, audio: this.audio, toast: (t) => this.hud.toast(t), camera: this.camera, openMonitor: () => this.setOverlay('monitor') });
+    this.rigWorld = new RigWorld({ state: this.state, interaction: this.interaction, carry: this.carry, machine: this.machine, rig: this.rig, audio: this.audio, toast: (t) => this.hud.toast(t), camera: this.camera, openMonitor: () => this.setOverlay('monitor'), innerCable: () => this.build.heldCable !== null });
     this.scene.add(this.rigWorld.root);
     this.rig.syncWiring();
     this.monitor = new MonitorApp(root, {
@@ -696,7 +696,7 @@ export class Game {
     this.itemsView.update(dt);
     const held = this.carry.heldState;
     const kind = this.carry.heldKind;
-    this.hud.setCarryHint(this.build.heldCable ? 'Plug the cable into a matching socket  \u00b7  Q: drop it' : held && kind ? `${held.id.startsWith('box:') ? 'F: open the box  \u00b7  ' : ''}Q / LMB: place  \u00b7  R: rotate${kind.twoHanded ? '  \u00b7  two-handed, you move slowly' : ''}` : null);
+    this.hud.setCarryHint(this.build.heldCable || this.rigWorld.holdingCable ? 'Click a glowing port for the other end  \u00b7  Q: put the cable away' : held && kind ? `${held.id.startsWith('box:') ? 'F: open the box  \u00b7  ' : ''}Q / LMB: place  \u00b7  R: rotate${kind.twoHanded ? '  \u00b7  two-handed, you move slowly' : ''}` : null);
 
     // World
     this.updateDoor(dt);
@@ -726,7 +726,7 @@ export class Game {
     }
   }
 
-  /** LMB also plugs/unplugs cables and takes items from the cable boxes (same as E). */
+  /** LMB also works on ports and the USB drawer (same as E). */
   private cableTarget(): boolean {
     const id = this.interaction.current?.id ?? '';
     return (id.startsWith('port:') || id.startsWith('disp:')) && this.interaction.availableActions(this.mode).some((a) => a.key === 'E');
@@ -749,11 +749,13 @@ export class Game {
     }
     if (k.wasPressed('KeyR')) this.carry.rotate();
     if (k.wasPressed('KeyF') && mode === 'fps') this.openBox();
-    if (k.wasPressed('KeyQ') && this.build.dropCable()) this.hud.toast('Cable dropped');
+    if (k.wasPressed('KeyQ') && (this.build.dropCable() || this.rigWorld.dropCable())) this.hud.toast('Cable put away');
     else if (k.wasPressed('KeyQ') && this.carry.heldState) this.carry.tryPlace();
     if (k.wasPressed(KEY_CODES.LMB)) {
       if (this.buttonTarget()) this.interaction.trigger('LMB', mode);
-      else if (mode === 'bench' && this.hover && this.build.press(this.hover)) {
+      else if (this.rigWorld.holdingCable && mode === 'bench' && this.hover) {
+        if (this.hover.hit.kind !== 'shell') this.hud.toast('This cable goes into a glowing port outside the PC (Q puts it away)');
+      } else if (mode === 'bench' && this.hover && this.build.press(this.hover)) {
         /* handled by the build logic */
       } else if (this.cableTarget()) this.interaction.trigger('E', mode);
       else if (this.carry.heldState) this.carry.tryPlace();
@@ -871,6 +873,12 @@ export class Game {
       this.build.instant = v;
     },
     machineState: (): SaveGame['build'] => this.state.build,
+    /** Click a cable end or socket inside the PC. */
+    clickInner: (id: string): string | null => {
+      this.build.press({ hit: { kind: 'port', id, dist: 1 }, name: '', lines: [], object: null });
+      return this.build.heldCable;
+    },
+    holdingCable: (): boolean => this.rigWorld.holdingCable,
     crateOverlay: (): void => this.setOverlay('crate'),
     autoCable: (): void => {
       autoCable(this.state.build, this.state.parts);

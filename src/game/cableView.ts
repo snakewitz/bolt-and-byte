@@ -238,6 +238,11 @@ export class CableView {
     const b = new Batch();
     const glow = new Batch();
     const vec = (a: readonly number[]): THREE.Vector3 => new THREE.Vector3(a[0], a[1], a[2]);
+    const glowAt = (type: ConnType, axis: THREE.Vector3, pos: THREE.Vector3): void => {
+      const l = LOOK[type];
+      glow.add('glow', glowMat(), at(new THREE.BoxGeometry(l.w + 0.008, l.h + 0.008, l.d * 0.6 + 0.004), orient(axis), pos, [0, 0, l.d * 0.3]));
+    };
+    const heldDst = heldSrc !== null && this.ports.get(heldSrc)?.side === 'dst';
     const heldType = heldSrc ? (this.ports.get(heldSrc)?.type ?? null) : null;
     this.heldType = heldType;
     this.lane = 0;
@@ -247,8 +252,8 @@ export class CableView {
       const pos = vec(p.pos);
       const axis = vec(p.axis);
       let proxyPos = pos.clone();
+      if (p.id === heldSrc) continue;
       if (p.side === 'src') {
-        if (p.id === heldSrc) continue;
         if (dst) {
           const q = this.ports.get(dst);
           if (!q) continue;
@@ -276,6 +281,7 @@ export class CableView {
           this.tube(b, this.inside([pos, mid, tip.clone()]), p.type);
           this.connector(b, { type: p.type, pos, axis }, 'plug');
           this.connector(b, { type: p.type, pos: tip, axis }, 'stub');
+          if (heldDst && heldType === p.type) glowAt(p.type, axis, tip);
           const tag = new THREE.Sprite(tagMat(p.type));
           tag.scale.set(0.05, 0.0125, 1);
           tag.position.copy(tip).addScaledVector(axis, l.d * 0.5).add(new THREE.Vector3(0, 0.022 + (this.tagN++ % 3) * 0.014, 0));
@@ -284,10 +290,7 @@ export class CableView {
         }
       } else if (!used.has(p.id)) {
         this.connector(b, { type: p.type, pos, axis }, 'socket');
-        if (heldType === p.type) {
-          const l = LOOK[p.type];
-          glow.add('glow', glowMat(), at(new THREE.BoxGeometry(l.w + 0.008, l.h + 0.008, l.d * 0.6 + 0.004), orient(axis), pos, [0, 0, l.d * 0.3]));
-        }
+        if (!heldDst && heldType === p.type) glowAt(p.type, axis, pos);
         if (p.id.startsWith('mb:')) {
           const l = LOOK[p.type];
           const lw = 0.032;

@@ -25,7 +25,7 @@ export function objectiveInfo(s: SaveGame, shopOpen: boolean): ObjectiveInfo | n
             title: 'Find the fault in the PC',
             steps: [
               'Walk to the workbench and press [Space].',
-              'Take cables from the cable cabinet on the wall ([E]): a power cable from the power strip to the PC power inlet (rear), plus an HDMI cable from the PC to the monitor.',
+              'Turn the PC with [Q] / [E]. Click its power inlet (rear), then click the glowing socket of the power strip. Do the same from the PC to the monitor (HDMI).',
               'Turn the monitor on, flip the PSU switch, press the power button on the case front (click with the left mouse button).',
               'Find the fault (loupe = [8], PSU tester = [6]).',
               'Send a quote in [Tab] > Job.',

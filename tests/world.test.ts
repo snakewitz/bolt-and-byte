@@ -7,7 +7,7 @@ import { daylight, dayNumber, formatClock, isShopOpen } from '../src/sim/core/ti
 import { SAVE_VERSION, deserialize, newGame } from '../src/sim/core/save';
 
 const counter: Surface = { id: 'counter', minX: -2, maxX: 0, minZ: 0.4, maxZ: 1.2, y: 1 };
-const small = ITEM_KINDS['cable-power']!;
+const small = { ...ITEM_KINDS['usb-os']!, size: [0.14, 0.05, 0.14] as [number, number, number] };
 const tower = ITEM_KINDS['pc-tower']!;
 const down = { x: 0, y: -1, z: 0 };
 const from = (x: number, z: number) => ({ x, y: 1.7, z });

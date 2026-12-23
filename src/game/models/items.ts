@@ -1,12 +1,9 @@
 import * as THREE from 'three';
 import { ITEM_KINDS } from '../../data/items';
-import type { CableKind } from '../../sim/rig/wiring';
 import { cardboard } from '../surfaces';
 import { softBox } from '../geo';
 import { Builder, swatch } from './atlas';
 import { cloneModel } from './kit';
-import { PLUG_EXIT, plugParts } from './plugs';
-import type { PlugType } from './ports';
 import { buildTower } from './towerItem';
 
 /** Models of the carried items that are not PC parts. Origin = center of the item's `size` box. */
@@ -118,59 +115,6 @@ function parcel(): THREE.Object3D {
   return g;
 }
 
-// ---------- coiled cables ----------
-function coil(size: readonly [number, number, number], a: PlugType, z: PlugType, color: number, r: number, turns: number, detail = 1): Builder {
-  const b = new Builder();
-  const jacket = swatch(color, 0.5);
-  const [w, h] = size;
-  const R = w / 2 - r * 1.6;
-  const floor = -h / 2 + r;
-  // one continuous wound line: radius and height wander a little from turn to turn, like a hand-coiled cable
-  const n = turns * 14;
-  const pts: [number, number, number][] = [];
-  for (let i = 0; i <= n; i++) {
-    const t = i / 14;
-    const ang = t * Math.PI * 2;
-    const layer = Math.floor(t);
-    const lane = layer % 2;
-    const wob = Math.sin(layer * 2.3 + ang) * r * 0.35;
-    const rr = R - lane * r * 2 - r * 0.6 + wob;
-    pts.push([Math.cos(ang) * rr, floor + Math.floor(layer / 2) * r * 1.75 + (t - layer) * r * 0.5, Math.sin(ang) * rr * 0.97]);
-  }
-  // both ends leave the coil through the middle, so the plugs lie side by side and are easy to see
-  const top = floor + (Math.ceil(turns / 2) - 1) * r * 1.75;
-  const lie = Math.max(-h / 2 + 0.0105, Math.min(top, h / 2 - 0.012));
-  const gap = a === 'mains' ? 0.0195 : 0.0135;
-  const za = -R * 0.28;
-  b.tube(pts, r, jacket, Math.round(turns * 40 * detail), detail < 1 ? 6 : 8);
-  for (const [t, side] of [[a, -1], [z, 1]] as const) {
-    const y = t === 'mains' ? -h / 2 + 0.0205 : lie;
-    const ze = za - PLUG_EXIT[t];
-    b.merge(plugParts(t, color), side * gap, y, za, 0, Math.PI, 0);
-    b.tube([[side * gap, y, ze + 0.004], [side * gap, y, ze - 0.003], [side * (gap + 0.01), top, -R + r], [side * (gap + 0.034), top, -R * 0.72]], r, jacket, 14, 8);
-  }
-  // velcro tie around the bundle
-  const velcro = swatch(0xd9822b, 0.95);
-  const th = Math.ceil(turns / 2) * r * 1.9 + r * 0.8;
-  for (const ang of [Math.PI * 0.5, Math.PI * 0.02]) {
-    const strap = new THREE.TorusGeometry(1, 0.13, 6, 24);
-    strap.scale(r * 3.1, th / 2 + r * 0.3, 0.05);
-    strap.rotateY(-ang);
-    const cy = Math.min(floor - r + th / 2 + 0.0012, h / 2);
-    const cr = R - r * 1.6;
-    b.add(strap, velcro, Math.cos(ang) * cr, cy, Math.sin(ang) * cr);
-  }
-  return b;
-}
-
-/** A coiled cable lying flat, fitting its item size. `detail` < 1 for the ones stacked in the bins. */
-export function coilParts(kind: CableKind, detail = 1): Builder {
-  const size = ITEM_KINDS[`cable-${kind}`]!.size;
-  if (kind === 'power') return coil(size, 'mains', 'c13', 0x1b1b1f, 0.0042, 4, detail);
-  if (kind === 'hdmi') return coil(size, 'hdmi', 'hdmi', 0x32353e, 0.0034, 5, detail);
-  return coil(size, 'rj45', 'rj45', 0x2f6fb5, 0.0029, 6, detail);
-}
-
 // ---------- USB sticks ----------
 const STICK: Record<string, { color: number; title: string; sub: string }> = {
   'usb-os': { color: 0x2e7d4f, title: 'BOLT OS', sub: 'INSTALLER' },
@@ -211,9 +155,6 @@ function make(kind: string): THREE.Object3D | null {
   const size = ITEM_KINDS[kind]?.size;
   switch (kind) {
     case 'delivery-box': return parcel();
-    case 'cable-power': return coilParts('power').build();
-    case 'cable-hdmi': return coilParts('hdmi').build();
-    case 'cable-lan': return coilParts('lan').build();
     case 'usb-os':
     case 'usb-drivers':
     case 'usb-memtest': return stickParts(kind).build();

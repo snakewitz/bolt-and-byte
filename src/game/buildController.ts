@@ -6,7 +6,7 @@ import { checkMount } from '../sim/machine/compat';
 import { fastenersFor, slotById } from '../sim/machine/layout';
 import { canRemoveCase, canSetFastener, canUnmount, installCase, mountPart, panelLocked, removeCase, setFastener, unmountPart } from '../sim/machine/machine';
 import { isTied, setTied, tidiness, tooMessyToClose } from '../sim/machine/tidy';
-import { CONN_LABEL, canPlug, plug, portById, unplug } from '../sim/machine/ports';
+import { CONN_LABEL, hasFreeCable, joinEnds, plug, portById, unplug } from '../sim/machine/ports';
 import type { FastenerDef, ToolId, HotbarTool } from '../sim/machine/types';
 import type { SaveGame } from '../sim/core/save';
 import type { CaseDef, PartDef } from '../sim/parts/types';
@@ -56,7 +56,7 @@ export class BuildController {
   private warned: string | null = null;
   private cool = false;
   private lostFor = 0;
-  /** Source port id of the cable stub the player is holding. */
+  /** Port that keeps the plugged end of the cable in the hand: a cable's own end, or the socket that was clicked first. */
   heldCable: string | null = null;
 
   constructor(private d: BuildDeps) {
@@ -131,12 +131,10 @@ export class BuildController {
         const connected = p.side === 'src' ? !!m.cables[p.id] : !!dstSrc;
         const lines: string[] = [];
         if (this.heldCable) {
-          if (p.side === 'dst') {
-            const r = canPlug(m, state.parts, this.heldCable, p.id);
-            lines.push(r.ok ? 'LMB \u2013 Plug in' : r.reason ?? "Doesn't fit");
-          } else lines.push('Q \u2013 drop the cable you are holding');
+          const r = joinEnds(m, state.parts, this.heldCable, p.id);
+          lines.push(r.ok ? 'LMB \u2013 Connect' : r.reason ?? "Doesn't fit");
         } else if (connected) lines.push('LMB \u2013 Unplug');
-        else if (p.side === 'src') lines.push('LMB \u2013 Pick up cable');
+        else lines.push(p.side === 'src' ? 'LMB \u2013 Pick up cable' : 'LMB \u2013 Plug in a cable');
         const tieSrc = p.side === 'src' ? p.id : dstSrc;
         if (!this.heldCable && tieSrc) lines.push(isTied(m, tieSrc) ? 'E \u2013 Cut the cable tie' : `E \u2013 Tie the cable down (${state.ties} ties left)`);
         if (tool === 'loupe') lines.push(`\u{1F50D} ${loupeAt(m, state.parts, { port: p.id }) ?? 'Looks fine.'}`);
@@ -187,6 +185,10 @@ export class BuildController {
       this.clickPort(h.hit.id);
       return true;
     }
+    if (this.heldCable && h.hit.kind !== 'shell') {
+      this.d.toast('Click a glowing socket to connect the cable (Q drops it)');
+      return true;
+    }
     if (h.hit.kind === 'slot') {
       if (!this.heldDef()) return false;
       void this.install(h.hit.id);
@@ -234,10 +236,9 @@ export class BuildController {
     const p = portById(m, state.parts, id);
     if (!p) return;
     if (this.heldCable) {
-      if (p.side !== 'dst') return;
-      const r = canPlug(m, state.parts, this.heldCable, id);
+      const r = joinEnds(m, state.parts, this.heldCable, id);
       if (!r.ok) return this.fail(r.reason ?? "That doesn't fit");
-      plug(m, this.heldCable, id);
+      plug(m, r.src, r.dst);
       this.heldCable = null;
       this.d.audio.seat();
       this.invalidate();
@@ -245,11 +246,16 @@ export class BuildController {
     }
     if (state.heldId) return this.fail('Put down what you are holding first');
     const src = p.side === 'src' ? p.id : Object.entries(m.cables).find(([, v]) => v === p.id)?.[0];
-    if (!src) return;
-    unplug(m, src);
-    this.heldCable = src;
-    const held = portById(m, state.parts, src);
-    if (held) this.d.toast(`You are holding: ${held.label}. Plug it into a glowing socket (Q drops it).`);
+    const other = src ? m.cables[src] : undefined;
+    if (src && other) {
+      // the clicked end comes loose, the other end stays plugged in
+      unplug(m, src);
+      this.heldCable = p.side === 'src' ? other : src;
+    } else {
+      if (p.side === 'dst' && !hasFreeCable(m, state.parts, id)) return this.fail(`No free ${CONN_LABEL[p.type]} cable in this PC`);
+      this.heldCable = id;
+    }
+    this.d.toast(`You are holding a ${CONN_LABEL[p.type]} cable. Click a glowing spot for the other end (Q drops it).`);
     this.d.audio.clack(0.15);
     this.invalidate();
   }

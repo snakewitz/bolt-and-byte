@@ -18,7 +18,7 @@ cd app
 call npx electron-builder --win portable || goto :fail
 cd ..
 echo.
-echo Done! Your game is here: app\release\BoltAndByte-0.20.0.exe
+echo Done! Your game is here: app\release\BoltAndByte-0.21.0.exe
 echo Saves are kept in %%APPDATA%%\BoltAndByte
 pause
 exit /b 0

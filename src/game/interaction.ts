@@ -71,7 +71,11 @@ export class InteractionSystem {
   /** The ray used for targeting is exposed so carrying can reuse it. */
   readonly ray = new THREE.Ray();
 
+  /** Walking around (true) or working at the bench with the cursor. */
+  firstPerson = true;
+
   update(camera: THREE.Camera, ndc: THREE.Vector2, mode: Mode): void {
+    this.firstPerson = mode === 'fps';
     if (this.dirty) {
       this.pool = [...this.occluders];
       for (const e of this.entries.values()) this.pool.push(...e.meshes);

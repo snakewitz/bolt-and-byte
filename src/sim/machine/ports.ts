@@ -124,6 +124,20 @@ export function canPlug(m: MachineState, parts: Parts, srcId: string, dstId: str
   return { ok: true };
 }
 
+/** Is there a cable of this socket's type that is not plugged in anywhere? */
+export function hasFreeCable(m: MachineState, parts: Parts, dstId: string): boolean {
+  const ports = portsFor(m, parts);
+  const type = ports.find((p) => p.id === dstId)?.type;
+  return ports.some((p) => p.side === 'src' && p.type === type && !m.cables[p.id]);
+}
+
+/** Join two cable ends clicked in any order (cable first or socket first). */
+export function joinEnds(m: MachineState, parts: Parts, a: string, b: string): PlugResult & { src: string; dst: string } {
+  const [src, dst] = portById(m, parts, a)?.side === 'src' ? [a, b] : [b, a];
+  if (m.cables[src]) return { ok: false, reason: 'That cable is already plugged in', src, dst };
+  return { ...canPlug(m, parts, src, dst), src, dst };
+}
+
 export function plug(m: MachineState, srcId: string, dstId: string): void {
   m.cables[srcId] = dstId;
   if (srcId === 'case:fp') delete m.damage['fp'];

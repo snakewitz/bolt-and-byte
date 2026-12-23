@@ -22,7 +22,7 @@ export const withinReach = (kind: CableKind, distance: number): boolean => dista
 /** Every port that can exist in the shop. The PC ports only exist while the matching part is installed. */
 export const PORTS: readonly PortDef[] = [
   { id: 'strip-0', label: 'Power strip socket 1', kind: 'power', role: 'outlet' },
-  { id: 'strip-1', label: 'Power strip socket 2', kind: 'power', role: 'outlet' },
+  // the middle socket (strip-1) belongs to the monitor for good
   { id: 'strip-2', label: 'Power strip socket 3', kind: 'power', role: 'outlet' },
   { id: 'pc-ac', label: 'PSU power inlet', kind: 'power', role: 'pc-ac' },
   { id: 'pc-hdmi-gpu', label: 'Graphics card HDMI', kind: 'hdmi', role: 'pc-hdmi' },
@@ -60,6 +60,18 @@ export function pairOk(kind: CableKind, a: string, b: string): boolean {
   const pb = getPort(b);
   if (!pa || !pb || a === b) return false;
   return PAIRS[kind].some(([x, y]) => (pa.role === x && pb.role === y) || (pa.role === y && pb.role === x));
+}
+
+/** Could one cable join these two ports? */
+export const fits = (a: string, b: string): boolean => pairOk(getPort(a)?.kind ?? 'power', a, b);
+
+/** What the other end of a cable from this kind of port goes into. */
+export function partnerRole(role: PortRole): PortRole {
+  for (const [x, y] of Object.values(PAIRS).flat()) {
+    if (x === role) return y;
+    if (y === role) return x;
+  }
+  return role;
 }
 
 export function wireAt(wires: readonly Wire[], portId: string): Wire | undefined {

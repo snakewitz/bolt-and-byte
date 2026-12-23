@@ -139,6 +139,8 @@ export function deserialize(json: string): SaveGame {
   merged.rig = { ...RIG_DEFAULT, ...(o['rig'] as Partial<Rig> | undefined) };
   if (!Array.isArray(merged.wires)) merged.wires = [];
   merged.wires = merged.wires.filter((w) => (w.kind as string) !== 'dp' && (w.kind as string) !== 'usb');
+  const strip = (p: string): string => (p === 'strip-1' ? 'strip-0' : p); // that socket is taken by the monitor
+  merged.wires = merged.wires.map((w) => ({ ...w, a: strip(w.a), b: strip(w.b) }));
   merged.monitor = { ...MONITOR_DEFAULT, ...(o['monitor'] as Partial<Monitor> | undefined) };
   // v7 -> v8: cables are physical now. Everything that used to be a switch in the old PC panel starts unplugged.
   if (version < 8) merged.rig = { ...merged.rig, ac: false, lan: false, keyboard: true, mouse: true, monitorCable: 'none', monitorPower: false };
@@ -163,7 +165,7 @@ export function deserialize(json: string): SaveGame {
   if (!Array.isArray(merged.regulars)) merged.regulars = [];
   if (!Array.isArray(merged.owned)) merged.owned = [];
   if (!Array.isArray(merged.items)) merged.items = base.items;
-  merged.items = merged.items.filter((i) => i.kind !== 'cable-dp' && i.kind !== 'cable-usb');
+  merged.items = merged.items.filter((i) => !i.kind.startsWith('cable-')); // cables come out of the ports now, not out of boxes
   merged.monitor = { ...merged.monitor, source: 'hdmi' };
   // v2 -> v3: items of unknown kinds (none expected) are kept; part instances start empty.
   if (merged.heldId !== null && !merged.items.some((i) => i.id === merged.heldId)) merged.heldId = null;
