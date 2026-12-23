@@ -7,6 +7,8 @@ export interface StoreApi {
   money: () => number;
   atComputer: () => boolean;
   rows: () => ProductRow[];
+  /** Name of the PC on the workbench, null when it is empty. */
+  pcName: () => string | null;
   offers: (partId: string) => OfferRow[];
   offer: (listingId: string) => OfferRow | null;
   thumb: (partId: string) => string;
@@ -34,6 +36,7 @@ export class PartPortStore {
   private filters: Filters = { ...NO_FILTERS };
   private sort: SortKey = 'featured';
   private shown = PAGE_SIZE;
+  private fitsOnly = true;
   private cart: string[] = [];
   private flash: string[] = [];
   private thumbQueue: HTMLImageElement[] = [];
@@ -47,7 +50,7 @@ export class PartPortStore {
       <form class="pp-search"><select class="pp-dept"><option value="all">All</option>${CATS.map(([c, l]) => `<option value="${c}">${esc(l)}</option>`).join('')}</select><input type="text" placeholder="Search PartPort" autocomplete="off"><button type="submit">Search</button></form>
       <div class="pp-acct"><span class="pp-balance"></span><span data-go="orders">Returns<br><b>&amp; Orders</b></span><span data-go="cart" class="pp-cart">${icon('cart')} <b class="pp-count">0</b></span><button class="pp-x" data-close>Leave computer (Esc)</button></div></header>
       <nav class="pp-nav"><span data-go="list" data-cat="all">\u2630 All</span><span data-go="home">Today's Deals</span>${CATS.map(([c, l]) => `<span data-go="list" data-cat="${c}">${esc(l)}</span>`).join('')}<span data-go="list" data-used>Used &amp; refurbished</span><span data-go="supplies">Workshop &amp; Supplies</span><span data-go="sell">Sell your parts</span></nav>
-      <div class="pp-flash" hidden></div><div class="pp-body"></div>`;
+      <label class="pp-fit" hidden><input type="checkbox" data-fits checked> <span></span></label><div class="pp-flash" hidden></div><div class="pp-body"></div>`;
     root.appendChild(this.el);
     this.body = this.el.querySelector('.pp-body')!;
     this.el.addEventListener('click', (e) => this.onClick(e));
@@ -164,7 +167,8 @@ export class PartPortStore {
 
   private onChange(e: Event): void {
     const t = e.target as HTMLInputElement & HTMLSelectElement;
-    if (t.hasAttribute('data-sort')) this.sort = t.value as SortKey;
+    if (t.hasAttribute('data-fits')) this.fitsOnly = t.checked;
+    else if (t.hasAttribute('data-sort')) this.sort = t.value as SortKey;
     else if (t.dataset['brand']) {
       const b = t.dataset['brand'];
       this.filters = { ...this.filters, brands: t.checked ? [...this.filters.brands, b] : this.filters.brands.filter((x) => x !== b) };
@@ -176,7 +180,12 @@ export class PartPortStore {
 
   private render(): void {
     if (!this.visible) return;
-    const rows = this.a.rows();
+    const all = this.a.rows();
+    const pc = this.a.pcName();
+    const rows = pc && this.fitsOnly ? all.filter((r) => !r.unfit) : all;
+    const fit = this.el.querySelector<HTMLElement>('.pp-fit')!;
+    fit.hidden = pc === null;
+    fit.querySelector('span')!.textContent = `Only show parts that fit the PC on your workbench${pc ? ` (${pc})` : ''}`;
     const atComputer = this.a.atComputer();
     this.el.querySelector('.pp-balance')!.innerHTML = `Balance<br><b>$${Math.floor(this.a.money())}</b>`;
     this.el.querySelector('.pp-count')!.textContent = String(this.cart.length);
@@ -185,15 +194,15 @@ export class PartPortStore {
     fl.innerHTML = this.flash.map(esc).join('<br>');
     const p = this.page;
     let html = '';
-    if (p.kind === 'home') html = home(rows);
+    if (p.kind === 'home') html = home(all, rows);
     else if (p.kind === 'list') {
       const scope = applyFilters(rows, { ...this.filters, brands: [], min: 0, max: Infinity, minRating: 0, usedOnly: false }, 'featured');
       const counts = new Map<string, number>();
       for (const r of scope) counts.set(r.brand, (counts.get(r.brand) ?? 0) + 1);
       const brands = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([b]) => b).sort();
-      html = list(applyFilters(rows, this.filters, this.sort), this.filters, this.sort, this.shown, sidebar(this.filters, brands, scope));
+      html = list(applyFilters(rows, this.filters, this.sort).sort((a, b) => Number(b.same ?? false) - Number(a.same ?? false)), this.filters, this.sort, this.shown, sidebar(this.filters, brands, scope));
     } else if (p.kind === 'product') {
-      const r = rows.find((x) => x.id === p.id)!;
+      const r = all.find((x) => x.id === p.id)!;
       const similar = rows.filter((x) => x.category === r.category && x.id !== r.id).sort((a, b) => Math.abs(a.listPrice - r.listPrice) - Math.abs(b.listPrice - r.listPrice)).slice(0, 5);
       html = product(r, this.a.offers(p.id), similar, atComputer);
     } else if (p.kind === 'cart') {

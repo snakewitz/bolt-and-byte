@@ -26,6 +26,7 @@ import { PauseMenu } from '../ui/pause';
 import { RigWorld } from './rigWorld';
 import { MonitorApp } from '../ui/monitorApp';
 import { RETURN_WINDOW_MIN, SELLERS, dayOf, dueOrders, listingsFor, placeOrder, returnOrder, sellPart, sellValue, unpack, type Listing } from '../sim/market/market';
+import { isSameModel, pcRef, unfitReason, type PcRef } from '../sim/machine/fits';
 import { buildRows } from '../sim/market/storefront';
 import { PartPortStore } from '../ui/partport';
 import type { OfferRow } from '../ui/partportPages';
@@ -207,7 +208,14 @@ export class Game {
     this.store = new PartPortStore(root, {
       money: () => this.state.money,
       atComputer: () => this.atComputer,
-      rows: () => buildRows(dayOf(this.state.gameMinutes), effects(this.state).priceMul),
+      rows: () => {
+        const pc = this.benchPc();
+        return buildRows(dayOf(this.state.gameMinutes), effects(this.state).priceMul).map((r) => (pc ? { ...r, unfit: unfitReason(getPart(r.id), pc), same: isSameModel(getPart(r.id), pc) } : r));
+      },
+      pcName: () => {
+        const pc = this.benchPc();
+        return pc ? (pc.case?.name ?? 'your PC') : null;
+      },
       offers: (partId) => listingsFor(dayOf(this.state.gameMinutes), partId).map(offerRow),
       offer: (id) => {
         const [day, partId] = id.split(':');
@@ -348,7 +356,7 @@ export class Game {
     // Feature-flagged proof of concept: a second device type (see docs/EXTENDING.md).
     const labHolder: { dev: DeviceState | null } = { dev: null };
     for (const type of availableDevices(readFlags(localStorage, location.search))) this.tablet.setExtraTab('Console (beta)', (body) => renderDeviceLab(body, type, labHolder));
-    this.crate = new CrateOverlay(root, (id) => this.takePart(id));
+    this.crate = new CrateOverlay(root, (id) => this.takePart(id), () => this.benchPc());
     const testPc = readFlags(localStorage, location.search).testPc;
     this.jobs = new JobController({
       testPc: () => testPc,
@@ -430,6 +438,12 @@ export class Game {
     const bin = Object.entries(this.state.screwBin).map(([k, v]) => `${k} ${v}`).join(' \u00b7 ');
     out.push({ level: 'ok', text: `Screw bin: ${bin}` });
     return out;
+  }
+
+  /** What the PC on the workbench consists of (for "does it fit?"). */
+  private benchPc(): PcRef | null {
+    const job = this.state.job;
+    return pcRef(this.state.build, this.state.parts, job && job.state !== 'offered' ? job.uids : []);
   }
 
   /** Take a part from the free crate into the hands. */

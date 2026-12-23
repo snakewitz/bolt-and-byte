@@ -86,6 +86,7 @@ describe('job generation, quotes and payment', () => {
 
   it('pays the quote when repaired, only the diagnosis fee when not', () => {
     const { job } = generateJob(new Rng(4), 2, counter(), 0, 1);
+    job.trait = 'normal';
     job.quote = { price: job.fair };
     const ok = settle(job, true, 4);
     expect(ok.pay).toBe(job.fair);

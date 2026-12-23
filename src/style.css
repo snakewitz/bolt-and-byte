@@ -267,3 +267,13 @@ kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 5
 
 /* HUD follows the window size (--ui is set from game.ts) */
 .objective, .mode-hint, .status, .hotbar, .prompt, .toasts, .carry-hint { zoom: var(--ui, 1); }
+
+.crate-fit { display: flex; gap: 8px; align-items: center; padding: 8px 10px; margin: 6px 0; background: #1d222b; border-radius: 6px; font-size: 14px; cursor: pointer; }
+.crate-same { font-style: normal; font-size: 11px; color: #7ddc8a; border: 1px solid #3c7a47; border-radius: 4px; padding: 1px 6px; }
+.crate-row.unfit b { opacity: .5; }
+.crate-row.unfit span.sp { color: #ff9a8a; opacity: .9; }
+.pp-fit { display: flex; gap: 8px; align-items: center; padding: 8px 16px; background: #e7f5e9; color: #17462a; font-weight: 600; cursor: pointer; }
+.pp-fit[hidden] { display: none; }
+.pp-fitline { color: #007600; font-weight: 600; font-size: 12px; }
+.pp-fitline.no { color: #b12704; }
+.pp-box summary { cursor: pointer; font-weight: 600; }

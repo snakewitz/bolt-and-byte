@@ -97,6 +97,10 @@ export interface ProductRow {
   /** Percent below list price of the best offer, when it is a real deal. */
   deal: number | null;
   stats: ProductStats;
+  /** Compared with the PC on the workbench: why it does not fit (null = fits, undefined = no PC there). */
+  unfit?: string | null;
+  /** The very model that is built into that PC. */
+  same?: boolean;
 }
 
 /** One row per product for a game day. `priceMul` is the player's perk discount. */

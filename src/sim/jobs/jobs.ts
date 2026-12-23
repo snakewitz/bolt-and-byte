@@ -1,3 +1,4 @@
+import { BOARD_LAYOUTS, standoffId } from '../../data/boardLayouts';
 import { FAULTS, type FaultId } from '../../data/faults';
 import { getPart } from '../../data/parts';
 import { simulateBoot, type Rig } from '../boot/boot';
@@ -8,7 +9,8 @@ import { autoCable, plug, unplug } from '../machine/ports';
 import { setTied } from '../machine/tidy';
 import { bootDriveOf, okSw, softwareHealthy } from '../software/software';
 import type { MachineState } from '../machine/types';
-import type { CaseDef, PartInstance } from '../parts/types';
+import type { CaseDef, CoolerDef, CpuDef, MotherboardDef, PartInstance } from '../parts/types';
+import { randomPc } from './randomPc';
 
 export interface Template {
   id: string;
@@ -24,8 +26,11 @@ export interface Template {
   storage: { slot: string; id: string };
   /** Case fan model, mounted in the first front and rear position the case offers. */
   fan: string;
+  /** Fan positions; default: first front and rear mount. */
+  fans?: string[];
 }
 
+/** Fixed reference PCs (tests, forced jobs). Normal customers bring a random one, see randomPc.ts. */
 export const TEMPLATES: Template[] = [
   { id: 'office', label: 'Office tower', tier: 1, caseId: 'case-coolermaster-q300l', mobo: 'mb-asus-prime-b450m-a', cpu: 'cpu-amd-ryzen-5-3600', cooler: 'cooler-amd-wraith-stealth', ram: ['ram-corsair-vengeance-lpx-8-3200'], gpu: 'gpu-asus-phoenix-gtx-1650', psu: 'psu-corsair-cv450', storage: { slot: 'bay25-0', id: 'sto-crucial-mx500-500' }, fan: 'fan-arctic-p12' },
   { id: 'gamer', label: 'Gaming PC', tier: 2, caseId: 'case-nzxt-h510', mobo: 'mb-gigabyte-b550-aorus-elite', cpu: 'cpu-amd-ryzen-5-5600', cooler: 'cooler-coolermaster-hyper-212', ram: ['ram-kingston-fury-beast-16-3200', 'ram-kingston-fury-beast-16-3200'], gpu: 'gpu-asus-dual-rtx-3060', psu: 'psu-corsair-rm750x', storage: { slot: 'm2-0', id: 'sto-samsung-970-evo-plus-1tb' }, fan: 'fan-coolermaster-sickleflow-120' },
@@ -50,6 +55,8 @@ export interface Job {
   returning: boolean;
   tier: number;
   template: string;
+  /** Short description of the PC (missing in old saves). */
+  pc?: string;
   symptom: string;
   faults: FaultId[];
   fair: number;
@@ -85,6 +92,9 @@ export function buildCustomerPc(tpl: Template, nextUid: () => string, parts: Rec
     return uid;
   };
   installCase(m, mk(tpl.caseId), parts);
+  // whoever built this PC put the standoffs where the board needs them
+  for (const id of Object.keys(m.tight)) if (id.startsWith('so-')) delete m.tight[id];
+  for (const p of BOARD_LAYOUTS[(getPart(tpl.mobo) as MotherboardDef).formFactor].holes) m.tight[standoffId(p)] = true;
   const put = (slot: string, defId: string): void => {
     const r = mountPart(m, parts, slot, mk(defId));
     if (r.level === 'blocked') throw new Error(`Template ${tpl.id}: ${defId} -> ${slot}: ${r.messages[0]?.text}`);
@@ -97,7 +107,7 @@ export function buildCustomerPc(tpl: Template, nextUid: () => string, parts: Rec
   put('pcie-0', tpl.gpu);
   put(tpl.storage.slot, tpl.storage.id);
   const mounts: readonly string[] = (getPart(tpl.caseId) as CaseDef).fanMounts;
-  for (const pos of ['front-0', 'rear-0']) if (mounts.includes(pos)) put(`fan-${pos}`, tpl.fan);
+  for (const pos of tpl.fans ?? ['front-0', 'rear-0']) if (mounts.includes(pos)) put(`fan-${pos}`, tpl.fan);
   parts[m.mounts[tpl.storage.slot]!]!.sw = okSw();
   if (m.paste === null) m.paste = 0.9;
   for (const f of fastenersFor(m, parts)) if (f.type !== 'standoff' && (!f.requires || m.mounts[f.requires])) setFastener(m, f.id, true);
@@ -111,6 +121,8 @@ const slotOf = (m: MachineState, parts: Parts, pred: (inst: PartInstance) => boo
 /** Some faults only make sense on some builds (e.g. a graphics power cable needs a card that has one). */
 export function faultApplies(id: FaultId, tpl: Template): boolean {
   if (id === 'pcie-missing') return (getPart(tpl.gpu) as { power?: string[] }).power?.length !== 0;
+  // a much oversized cooler shrugs off dust and old paste
+  if (id === 'dust' || id === 'paste-dried') return (getPart(tpl.cooler) as CoolerDef).tdpRating <= (getPart(tpl.cpu) as CpuDef).tdp * 2.4;
   if (id === 'sata-data-missing') return tpl.storage.slot.startsWith('bay');
   return true;
 }
@@ -214,9 +226,8 @@ export interface GeneratedJob {
   parts: Record<string, PartInstance>;
 }
 
-export function generateJob(rng: Rng, tier: number, nextUid: () => string, now: number, jobNo: number, force?: { template?: string; faults?: FaultId[]; regulars?: string[] }): GeneratedJob {
-  const pool = TEMPLATES.filter((t) => t.tier <= tier && t.tier >= tier - 1);
-  const tpl = force?.template ? TEMPLATES.find((t) => t.id === force.template)! : rng.pick(pool.length ? pool : TEMPLATES);
+export function generateJob(rng: Rng, tier: number, nextUid: () => string, now: number, jobNo: number, force?: { template?: string; faults?: FaultId[]; regulars?: string[]; avoidCase?: string }): GeneratedJob {
+  const tpl = force?.template ? TEMPLATES.find((t) => t.id === force.template)! : randomPc(rng, tier, force?.avoidCase);
   const parts: Record<string, PartInstance> = {};
   const m = buildCustomerPc(tpl, nextUid, parts);
   const faults: FaultId[] = [];
@@ -254,6 +265,7 @@ export function generateJob(rng: Rng, tier: number, nextUid: () => string, now: 
     customer: { name: returning ? rng.pick(force!.regulars!) : rng.pick(NAMES), color: rng.pick([0xd35400, 0x2980b9, 0x27ae60, 0x8e44ad, 0xc0392b, 0x16a085]) },
     tier,
     template: tpl.id,
+    pc: tpl.label,
     symptom,
     faults,
     fair,

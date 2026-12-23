@@ -136,6 +136,8 @@ export class JobController {
   // ---- per-frame ----------------------------------------------------------
 
   private emptyFor = 0;
+  /** Case of the previous customer, so two in a row never bring the same one. */
+  private lastCase: string | undefined;
 
   /** Test mode: a fresh broken PC appears whenever the workbench is empty. */
   private testBench(dt: number): void {
@@ -148,7 +150,8 @@ export class JobController {
     this.emptyFor += dt;
     if (this.emptyFor < 1.5) return;
     this.emptyFor = 0;
-    const g = generateJob(this.d.rng, Math.min(3, level(s.xp)), this.nextUid, s.gameMinutes, ++s.jobNo, { regulars: s.regulars });
+    const g = generateJob(this.d.rng, Math.min(3, level(s.xp)), this.nextUid, s.gameMinutes, ++s.jobNo, { regulars: s.regulars, avoidCase: this.lastCase });
+    this.lastCase = g.parts[g.machine.caseUid!]?.defId;
     Object.assign(s.parts, g.parts);
     s.build = g.machine;
     g.job.state = 'diagnosing';
@@ -187,7 +190,8 @@ export class JobController {
   private arrive(): void {
     const s = this.d.state;
     const tier = Math.min(3, level(s.xp));
-    const g = generateJob(this.d.rng, tier, this.nextUid, s.gameMinutes, ++s.jobNo, { regulars: s.regulars });
+    const g = generateJob(this.d.rng, tier, this.nextUid, s.gameMinutes, ++s.jobNo, { regulars: s.regulars, avoidCase: this.lastCase });
+    this.lastCase = g.parts[g.machine.caseUid!]?.defId;
     g.job.budget = Math.round(g.job.budget * this.d.fx().budgetMul);
     s.job = g.job;
     s.offer = { machine: g.machine, parts: g.parts };

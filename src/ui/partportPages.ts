@@ -2,6 +2,7 @@
 import { icon } from './icons';
 import { CATEGORY_LABELS, getPart } from '../data/parts';
 import type { Category } from '../sim/parts/types';
+import { plainInfo } from './partText';
 import { reviewsOf, specsOf, type Filters, type ProductRow, type SortKey } from '../sim/market/storefront';
 
 export interface OfferRow {
@@ -35,10 +36,13 @@ export const price = (p: number): string => `<span class="pp-price"><sup>$</sup>
 const delivery = (h: number): string => (h <= 3 ? `<b>Express</b> delivery in about ${h} h` : `FREE delivery in about ${h} h`);
 const img = (id: string, cls = ''): string => `<img class="pp-img ${cls}" data-thumb="${esc(id)}" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">`;
 
+/** Traffic light for people who do not know the specs. */
+const fitLine = (r: ProductRow): string => (r.unfit === undefined ? '' : r.unfit ? `<div class="pp-fitline no">\u2717 Doesn't fit your PC: ${esc(r.unfit)}</div>` : `<div class="pp-fitline">\u2713 ${r.same ? 'Same model as in this PC' : 'Fits this PC'}</div>`);
+
 export function card(r: ProductRow): string {
   const badge = r.stats.badge ? `<span class="pp-badge${r.stats.badge === 'Best Seller' ? ' bs' : ''}">${r.stats.badge}</span>` : '';
   return `<div class="pp-card" data-go="product" data-id="${esc(r.id)}">${badge}${img(r.id)}
-    <div class="pp-title">${esc(r.name)}</div>
+    <div class="pp-title">${esc(r.name)}</div><div class="pp-small">${esc(plainInfo(getPart(r.id)))}</div>${fitLine(r)}
     <div class="pp-rate">${stars(r.stats.rating)} <span class="pp-link">${r.stats.reviews.toLocaleString('en-US')}</span></div>
     ${r.stats.bought ? `<div class="pp-small">${r.stats.bought}</div>` : ''}
     <div>${price(r.best.price)}${r.deal ? ` <span class="pp-deal">-${r.deal}%</span>` : ''} <span class="pp-small">List: $${r.listPrice}</span></div>
@@ -52,11 +56,11 @@ export function row(title: string, rows: ProductRow[]): string {
   return `<section class="pp-box"><h2>${esc(title)}</h2><div class="pp-row">${rows.map(card).join('')}</div></section>`;
 }
 
-export function home(all: ProductRow[]): string {
+export function home(all: ProductRow[], fitting: ProductRow[]): string {
   const best = (c: Category): ProductRow => all.filter((r) => r.category === c).sort((a, b) => b.stats.reviews - a.stats.reviews)[0]!;
   const tiles = CATS.map(([c, label]) => `<div class="pp-tile" data-go="list" data-cat="${c}"><h3>${esc(label)}</h3>${img(best(c).id)}<span class="pp-link">Shop ${esc(label.toLowerCase())}</span></div>`).join('');
-  const deals = all.filter((r) => r.deal).sort((a, b) => b.deal! - a.deal!).slice(0, 8);
-  const sellers = [...all].sort((a, b) => b.stats.reviews - a.stats.reviews).slice(0, 8);
+  const deals = fitting.filter((r) => r.deal).sort((a, b) => b.deal! - a.deal!).slice(0, 8);
+  const sellers = [...fitting].sort((a, b) => b.stats.reviews - a.stats.reviews).slice(0, 8);
   return `<div class="pp-hero"><div><h1>Build it. Fix it. Deliver it.</h1><p>Free delivery on PartPort Direct orders. Express parts in as little as 2 hours.</p><button class="pp-btn big" data-go="list" data-cat="all">Shop all parts</button></div></div>
     <div class="pp-tiles">${tiles}</div>${row("Today's deals", deals)}${row('Best sellers', sellers)}`;
 }
@@ -75,7 +79,7 @@ export function list(rows: ProductRow[], f: Filters, sort: SortKey, shown: numbe
   const opts: [SortKey, string][] = [['featured', 'Featured'], ['price-asc', 'Price: low to high'], ['price-desc', 'Price: high to low'], ['rating', 'Avg. customer review'], ['reviews', 'Most reviews']];
   return `<div class="pp-layout">${side}<div class="pp-main"><div class="pp-bar"><span>${rows.length ? `1-${Math.min(shown, rows.length)} of ${rows.length} results` : 'No results'} for <b>${title}</b></span>
     <label>Sort by <select data-sort>${opts.map(([k, l]) => `<option value="${k}"${k === sort ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
-    ${rows.length ? `<div class="pp-grid">${rows.slice(0, shown).map(card).join('')}</div>` : '<p class="pp-empty">No parts match your filters. Try removing one.</p>'}
+    ${rows.length ? `<div class="pp-grid">${rows.slice(0, shown).map(card).join('')}</div>` : '<p class="pp-empty">No parts match your filters. Try removing one, or show parts that do not fit as well.</p>'}
     ${rows.length > shown ? '<button class="pp-btn big center" data-more>Show more results</button>' : ''}</div></div>`;
 }
 
@@ -83,7 +87,6 @@ export function product(r: ProductRow, offers: OfferRow[], similar: ProductRow[]
   const d = getPart(r.id);
   const best = offers.find((o) => o.id === r.best.listingId) ?? offers[0]!;
   const specs = specsOf(d);
-  const bullets = specs.slice(2, 7).map(([k, v]) => `<li><b>${esc(k)}:</b> ${esc(v)}</li>`).join('');
   const table = specs.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
   const offerRows = offers.sort((a, b) => a.price - b.price).map((o) => `<tr class="${o.kind}"><td>${price(o.price)}</td><td>${o.grade === 'New' ? 'New' : esc(o.grade)}</td><td>${esc(o.seller)}<br>${stars(o.rating)}</td><td>${delivery(o.hours)}</td><td><button class="pp-btn sm" data-add="${esc(o.id)}">Add to cart</button></td></tr>`).join('');
   const reviews = reviewsOf(d).map((v) => `<div class="pp-review"><div><b>${esc(v.author)}</b> ${v.verified ? '<span class="pp-small ok">Verified purchase</span>' : ''}</div><div>${stars(v.stars)} <b>${esc(v.title)}</b></div><p>${esc(v.text)}</p></div>`).join('');
@@ -93,12 +96,12 @@ export function product(r: ProductRow, offers: OfferRow[], similar: ProductRow[]
         <div class="pp-rate">${stars(r.stats.rating)} <span class="pp-link">${r.stats.reviews.toLocaleString('en-US')} ratings</span> ${r.stats.badge ? `<span class="pp-badge inline">${r.stats.badge}</span>` : ''}</div>
         ${r.stats.bought ? `<div class="pp-small">${r.stats.bought}</div>` : ''}<hr>
         <div>${r.deal ? `<span class="pp-deal">-${r.deal}%</span> ` : ''}${price(best.price)}</div><div class="pp-small">List price: $${r.listPrice}</div><hr>
-        <h3>About this item</h3><ul>${bullets}</ul></div>
+        <h3>About this item</h3><p>${esc(plainInfo(d))}</p>${fitLine(r)}</div>
       <div class="pp-buybox">${price(best.price)}<div>${delivery(best.hours)}</div><div class="pp-ok">${best.grade === 'New' ? 'In stock' : `Condition: ${esc(best.grade)}`}</div><div class="pp-small">Sold by ${esc(best.seller)} ${stars(best.rating)}</div>
         <button class="pp-btn" data-add="${esc(best.id)}">Add to cart</button><button class="pp-btn buy" data-buynow="${esc(best.id)}"${atComputer ? '' : ' disabled'}>Buy now</button>
         ${atComputer ? '' : '<div class="pp-small">Ordering works at the shop computer.</div>'}</div></div>
     <section class="pp-box"><h2>Other sellers on PartPort</h2><table class="pp-offers">${offerRows}</table></section>
-    <section class="pp-box"><h2>Technical details</h2><table class="pp-specs">${table}</table></section>
+    <section class="pp-box"><details><summary>Technical details (for experts)</summary><table class="pp-specs">${table}</table></details></section>
     <section class="pp-box"><h2>Customer reviews</h2>${reviews}</section>${row('Customers also viewed', similar)}`;
 }
 

@@ -127,6 +127,7 @@ export class Tablet {
     } else {
       this.text(card, `Ticket ${job.id} \u00b7 ${job.customer.name}`);
       this.text(card, `Customer says: \u201C${job.symptom}\u201D`);
+      if (job.pc) this.text(card, `PC: ${job.pc}`);
       this.text(card, `State: ${job.state}`, 'muted');
       if (job.state === 'diagnosing') {
         const left = MAX_ROUNDS - (job.rounds ?? 0);
