@@ -16,12 +16,20 @@ export interface MonitorFrame {
   fg: string;
   title: string;
   lines: string[];
+  /** Colorful stripes of a dying graphics card. */
+  glitch?: boolean;
 }
 
 const SRC = 'HDMI 1';
 
 /** What the physical monitor shows (the same states as the full-screen app, as text). */
 export function monitorFrame(v: MonitorFrameInput): MonitorFrame {
+  const f = frameOf(v);
+  const picture = v.on && !!v.res?.artifacts && v.res.screen !== 'off' && v.res.screen !== 'no-signal';
+  return picture && !f.dark ? { ...f, glitch: true } : f;
+}
+
+function frameOf(v: MonitorFrameInput): MonitorFrame {
   const dark: MonitorFrame = { dark: true, bg: '#050607', fg: '#050607', title: '', lines: [] };
   if (!v.rig.monitorPower) return dark;
   const osd = (title: string, lines: string[]): MonitorFrame => ({ dark: false, bg: '#10131a', fg: '#9fb6d6', title, lines });
@@ -54,6 +62,16 @@ export function drawFrame(g: CanvasRenderingContext2D, w: number, h: number, f: 
   for (const l of f.lines) {
     g.fillText(l, 24, y);
     y += 34;
+  }
+  if (f.glitch) {
+    const colors = ['#ff2bd0', '#22ff6a', '#2ad4ff', '#ffe92b', '#ff4a2a'];
+    for (let i = 0; i < 26; i++) {
+      g.globalAlpha = 0.75;
+      g.fillStyle = colors[i % 5]!;
+      g.fillRect((i * 83) % w, 0, 2 + (i % 4), h);
+      g.fillRect((i * 137) % w, (i * 59) % h, 26 + (i % 3) * 16, 10);
+    }
+    g.globalAlpha = 1;
   }
   if (osd) {
     g.fillStyle = 'rgba(0,0,0,0.75)';

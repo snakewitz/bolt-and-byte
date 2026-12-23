@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { caseOf, trayHoles, type Parts, type TrayHole } from '../sim/machine/layout';
+import { caseOf, slotById, trayHoles, type Parts, type TrayHole } from '../sim/machine/layout';
 import { portsFor, type ConnType, type PortDef } from '../sim/machine/ports';
-import { isTied } from '../sim/machine/tidy';
+import { isTied, snagged } from '../sim/machine/tidy';
 import type { MachineState } from '../sim/machine/types';
 import { Dimmer, magnet, onTop, type Target } from './cableFocus';
 
@@ -277,6 +277,8 @@ export class CableView {
       this.lo.set(-hw + 0.018, -hh + 0.018, -hd + 0.01);
       this.hi.set(hw - 0.012, hh - 0.012, hd - 0.026);
     }
+    const snag = snagged(m) ? m.snag : null;
+    const fan = snag ? slotById(m, parts, 'fan-rear-0') : undefined;
     const b = new Batch();
     const glow = new Batch();
     const vec = (a: readonly number[]): THREE.Vector3 => new THREE.Vector3(a[0], a[1], a[2]);
@@ -319,6 +321,7 @@ export class CableView {
           const e1 = qpos.clone().addScaledVector(qa, l.d);
           const tied = isTied(m, p.id);
           const pts = (tied ? this.routeBehind(p, e1, qa) : null) ?? this.route(p, e1, qa, tied, xMin);
+          if (p.id === snag && fan) pts.splice(3, pts.length - 5, new THREE.Vector3(fan.pos[0] - 0.02, fan.pos[1] - 0.085, fan.pos[2] + 0.05), new THREE.Vector3(fan.pos[0] - 0.012, fan.pos[1] - 0.026, fan.pos[2] + fan.size[2] / 2 + 0.003));
           const curve = this.tube(b, pts, p.type);
           this.connector(b, { type: p.type, pos, axis }, 'plug');
           this.connector(b, { type: p.type, pos: qpos, axis: qa }, 'plug');

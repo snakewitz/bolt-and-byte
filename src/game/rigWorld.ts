@@ -473,7 +473,7 @@ export class RigWorld {
     }
     const res = rig.res;
     const t = rig.t < 2.3 ? Math.floor(rig.t * 4) : 99;
-    const key = JSON.stringify([state.rig, rig.on, res?.screen, res?.cpuTempC, res?.powerW, res?.shutdown, t, this.osd]);
+    const key = JSON.stringify([state.rig, rig.on, res?.screen, res?.cpuTempC, res?.powerW, res?.shutdown, res?.artifacts, t, this.osd]);
     (this.led.material as THREE.MeshBasicMaterial).color.setHex(state.rig.monitorPower ? 0x39ff6a : 0xffb000);
     if (key === this.screenKey) return;
     this.screenKey = key;

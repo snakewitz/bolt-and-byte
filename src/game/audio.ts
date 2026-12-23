@@ -1,4 +1,6 @@
 import type { Settings } from '../settings';
+import type { SenseKind } from '../sim/diag/senses';
+import { PcSounds } from './pcSounds';
 
 /** All sounds are synthesized with WebAudio (no audio files). Starts on the first user gesture. */
 export class AudioManager {
@@ -15,6 +17,9 @@ export class AudioManager {
   private musicStep = 0;
   private fanFilter: BiquadFilterNode | null = null;
   private whineGain: GainNode | null = null;
+  private odd: PcSounds | null = null;
+  /** 0..1: how close the player is to the PC on the workbench. */
+  nearPc = 1;
 
   /** Must be called from a user gesture (click / key). Safe to call repeatedly. */
   init(): void {
@@ -265,6 +270,25 @@ export class AudioManager {
       o.start();
     }
     this.whineGain.gain.setTargetAtTime(on && whine ? 0.012 : 0, this.ctx.currentTime, 0.3);
+  }
+
+  /** Odd noises of the PC on the workbench (empty = quiet). */
+  setOdd(kinds: readonly SenseKind[]): void {
+    if (!this.ctx || (!this.odd && !kinds.length)) return;
+    this.odd ??= new PcSounds(this.ctx, this.sfx);
+    this.odd.set(kinds, this.nearPc);
+  }
+
+  /** Electric snap: something burnt gets power. */
+  zap(): void {
+    this.burst({ dur: 0.03, filter: 'highpass', freq: 4000, gain: 0.5 });
+    this.burst({ dur: 0.5, filter: 'highpass', freq: 5000, gain: 0.08, when: 0.05 });
+  }
+
+  /** Cloth over a sticky stain. */
+  wipe(): void {
+    for (const [i, f] of [900, 1300, 1000].entries()) this.burst({ dur: 0.16, filter: 'bandpass', freq: f, q: 1.2, gain: 0.22, when: i * 0.12 });
+    this.tone(1200, 0.12, 0.06, 'sine', 0.4, 1700);
   }
 
   /** Case power button: soft, tactile push with a small thud. */

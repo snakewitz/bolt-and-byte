@@ -5,6 +5,7 @@ import { Rng } from '../src/sim/core/rng';
 import { allLoupeSigns, psuTest } from '../src/sim/diag/diag';
 import { TEMPLATES, applyFault, faultApplies, buildCustomerPc, evaluateQuote, generateJob, isRepaired, level, repairFault, settle, willingToPay } from '../src/sim/jobs/jobs';
 import { softwareIssues } from '../src/sim/software/software';
+import { senses } from '../src/sim/diag/senses';
 import type { PartInstance } from '../src/sim/parts/types';
 
 const counter = (): (() => string) => {
@@ -37,7 +38,7 @@ describe('every fault is detectable and fixable', () => {
       const stress = simulateBoot({ m, parts, rig, faults: [], pressed: true, stress: true });
       const healthy = idle.screen === 'os' && !idle.shutdown;
       const stressBad = !!stress.shutdown || stress.cpuTempC >= 95;
-      const observable = !healthy || stressBad || allLoupeSigns(m, parts).length > 0 || (psuTest(m, parts)?.level ?? 'ok') !== 'ok' || softwareIssues(m, parts).length > 0 || idle.warnings.length > 0;
+      const observable = !healthy || stressBad || allLoupeSigns(m, parts).length > 0 || (psuTest(m, parts)?.level ?? 'ok') !== 'ok' || softwareIssues(m, parts).length > 0 || idle.warnings.length > 0 || idle.artifacts || senses(m, parts).length > 0;
       expect(observable, 'fault should be observable').toBe(true);
       // and fixable
       repairFault(id, m, parts, next);

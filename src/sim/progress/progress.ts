@@ -35,7 +35,7 @@ export function effects(p: Progress): Effects {
     holdMul: (has('quick-hands') ? 0.7 : 1) * (has('electric-driver') ? 0.5 : 1) * (has('tool-wall') ? 0.9 : 1),
     quickAfter: has('fast-minigames') ? 1 : 3,
     esdMul: has('esd-mat') ? 0 : has('steady-hands') ? 0.5 : 1,
-    hintCharges: has('hint-charges') ? 2 : 0,
+    hintCharges: has('hint-charges') ? 3 : 1, // every job comes with one hint
     budgetMul: has('haggler') ? 1.15 : 1,
     tipMul: (has('tipper') ? 1.5 : 1) * (has('waiting-area') ? 1.25 : 1),
     xpMul: has('analyst') ? 1.15 : 1,

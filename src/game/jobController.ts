@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { FAULTS } from '../data/faults';
+import type { FaultId } from '../data/faults';
 import { Rng } from '../sim/core/rng';
 import { isShopOpen, MINUTES_PER_DAY, minuteOfDay, OPEN_MINUTE } from '../sim/core/time';
 import type { SaveGame } from '../sim/core/save';
-import { TRAIT_LABEL, DIAGNOSIS_FEE, evaluateQuote, generateJob, isRepaired, level, quoteTotal, settle, type Job, type Quote, type Settlement } from '../sim/jobs/jobs';
+import { TRAIT_LABEL, DIAGNOSIS_FEE, evaluateQuote, generateJob, faultApplies, faultPresent, isRepaired, level, quoteTotal, settle, type Job, type Quote, type Settlement } from '../sim/jobs/jobs';
+import { randomPc } from '../sim/jobs/randomPc';
 import { newMachine } from '../sim/machine/machine';
 import { tidiness } from '../sim/machine/tidy';
+import { testingSlots, testPartName } from '../sim/diag/testKit';
 import type { Effects } from '../sim/progress/progress';
 import type { CustomerDialog } from '../ui/customerDialog';
 import type { AudioManager } from './audio';
@@ -346,6 +348,8 @@ export class JobController {
     const s = this.d.state;
     const job = s.job;
     if (!job || job.state !== 'repairing') return 'Nothing to notify.';
+    const lent = testingSlots(s.build);
+    if (lent.length) return `Your test ${testPartName(lent[0]!)} is still in the PC. Point at it and press B first.`;
     job.state = 'waiting-pickup';
     job.returnAt = s.gameMinutes + 30;
     return `${job.customer.name} will be back in about 30 minutes.`;
@@ -358,7 +362,28 @@ export class JobController {
     if (!job || job.state === 'offered' || s.hintCharges <= 0) return 'No hint charges left.';
     s.hintCharges--;
     job.hinted = true;
-    return `Hint (saved in Tab > Job > Knowledge base): ${FAULTS[job.faults[0]!].kb}`;
+    return 'The hint is on your ticket now.';
+  }
+
+  /** Faults the hints should talk about: the ones that are still in the PC (the last one stays until the job is over). */
+  hintFaults(): FaultId[] {
+    const s = this.d.state;
+    if (!s.job || s.job.state === 'offered') return [];
+    const left = s.job.faults.filter((f) => faultPresent(f, s.build, s.parts));
+    return left.length || this.repaired() ? left : s.job.faults.slice(-1);
+  }
+
+  /** Test hook: a random PC with exactly this fault on the workbench. */
+  faultPc(fault: FaultId, seed: number): void {
+    const s = this.d.state;
+    for (let i = seed; ; i++) {
+      if (!faultApplies(fault, randomPc(new Rng(i), 1 + (i % 3)))) continue;
+      const g = generateJob(new Rng(i), 1 + (i % 3), this.nextUid, s.gameMinutes, 1, { faults: [fault] });
+      Object.assign(s.parts, g.parts);
+      s.build = g.machine;
+      s.job = { ...g.job, state: 'diagnosing' };
+      return this.d.reloadBench();
+    }
   }
 
   skip(): string {

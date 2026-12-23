@@ -3,7 +3,7 @@ import { getPart, PART_CATALOG } from '../src/data/parts';
 import { simulateBoot, type BootResult } from '../src/sim/boot/boot';
 import { FAULTS, type FaultId } from '../src/data/faults';
 import { Rng } from '../src/sim/core/rng';
-import { applyFault, buildCustomerPc, DIAGNOSIS_FEE, faultApplies, faultsClash, generateJob, isRepaired, repairFault } from '../src/sim/jobs/jobs';
+import { applyFault, buildCustomerPc, DIAGNOSIS_FEE, faultApplies, faultPresent, faultsClash, generateJob, isRepaired, repairFault } from '../src/sim/jobs/jobs';
 import { randomPc } from '../src/sim/jobs/randomPc';
 import { pcRef, unfitReason } from '../src/sim/machine/fits';
 import { checkMount } from '../src/sim/machine/compat';
@@ -35,8 +35,10 @@ describe('random customer PCs', () => {
         if (!faultApplies(id, tpl)) continue;
         const pc = make(seed);
         applyFault(id, pc.m, pc.parts);
+        expect(faultPresent(id, pc.m, pc.parts), `${id} is noticed`).toBe(true);
         expect(isRepaired(pc.m, pc.parts), `${id} breaks ${JSON.stringify(tpl)}`).toBe(false);
         repairFault(id, pc.m, pc.parts, pc.next);
+        expect(faultPresent(id, pc.m, pc.parts), `${id} is gone`).toBe(false);
         expect(isRepaired(pc.m, pc.parts), `${id} fixed ${JSON.stringify(tpl)}`).toBe(true);
       }
     }
@@ -59,6 +61,9 @@ describe('random customer PCs', () => {
       'ram-bad': (l) => noPicture(l) && l.idle.beeps.length > 0, 'ram-loose': (l) => noPicture(l) && l.idle.beeps.length > 0,
       'ssd-dead': noDrive, 'sata-data-missing': noDrive, 'os-corrupt': noDrive,
       'cmos-battery': ({ idle }) => idle.warnings.length > 0, 'drivers-missing': runs, malware: runs,
+      'gpu-artifacts': (l) => runs(l) && l.idle.artifacts, 'gpu-loose': noPicture,
+      'disk-full': runs, 'drive-worn': runs, 'fan-rattle': runs, 'cable-in-fan': runs,
+      coffee: ({ idle }) => idle.powered && idle.shutdown !== null,
     };
     const used = new Set<string>();
     for (const seed of SEEDS) for (const id of Object.keys(FAULTS) as FaultId[]) {

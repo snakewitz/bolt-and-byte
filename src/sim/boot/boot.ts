@@ -57,9 +57,11 @@ export interface BootResult {
   warnings: string[];
   /** What you notice the moment you press the button (smell, smoke, click). */
   warning: string | null;
+  /** The graphics card paints colorful stripes and blocks. */
+  artifacts: boolean;
 }
 
-const blank = (): BootResult => ({ standby: false, powered: false, leds: { cpu: false, dram: false, vga: false, boot: false }, qcode: '--', beeps: [], caseFans: false, cpuFan: false, screen: 'off', shutdown: null, bootDrive: null, cpuTempC: 0, powerW: 0, log: [], warnings: [], warning: null });
+const blank = (): BootResult => ({ standby: false, powered: false, leds: { cpu: false, dram: false, vga: false, boot: false }, qcode: '--', beeps: [], caseFans: false, cpuFan: false, screen: 'off', shutdown: null, bootDrive: null, cpuTempC: 0, powerW: 0, log: [], warnings: [], warning: null, artifacts: false });
 
 const plugged = (m: MachineState, src: string): string | undefined => m.cables[src];
 const dstUsed = (m: MachineState, dst: string): boolean => Object.values(m.cables).includes(dst);
@@ -132,11 +134,17 @@ export function simulateBoot(inp: BootInput): BootResult {
     return r;
   }
   r.powered = true;
+  r.artifacts = f('gpu-artifacts') && !!mountedDef(m, parts, 'pcie-0');
   const fanCables = Object.entries(m.cables).filter(([s]) => s.startsWith('fan:'));
   r.caseFans = fanCables.length > 0;
   r.cpuFan = plugged(m, 'cooler:fan') !== undefined && !f('cpu-fan-dead') && !f('fan-dead');
   if (f('cmos-battery')) r.warnings.push('CMOS checksum error: settings were reset (check the battery)');
   if (f('case-fan-dead')) r.caseFans = false;
+  if (f('coffee')) {
+    r.shutdown = 'Something sticky on the board makes the PC switch off again';
+    log.push(r.shutdown);
+    return r;
+  }
   // CPU stage
   const cpu = mountedDef(m, parts, 'cpu') as CpuDef | null;
   const epsOk = dstUsed(m, 'mb:eps8');
@@ -182,6 +190,13 @@ export function simulateBoot(inp: BootInput): BootResult {
   // graphics stage
   const gpu = mountedDef(m, parts, 'pcie-0') as GpuDef | null;
   const gpuPowerOk = !gpu || gpu.power.every((_, i) => dstUsed(m, `gpu:pwr-${i}`));
+  if (gpu && ((m.quality['pcie-0'] ?? 1) < 0.5 || f('gpu-unseated'))) {
+    r.leds.vga = true;
+    r.qcode = '0d';
+    r.beeps = ['L', 'S', 'S'];
+    log.push('Graphics card not detected: it does not sit in its slot');
+    return r;
+  }
   if (gpu && !gpuPowerOk) {
     r.leds.vga = true;
     r.qcode = '0d';

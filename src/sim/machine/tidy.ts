@@ -9,9 +9,17 @@ export function isTied(m: MachineState, srcId: string): boolean {
   return !!m.tied?.[srcId] && !!m.cables[srcId];
 }
 
+/** A loose cable hangs into the rear case fan. */
+export function snagged(m: MachineState): boolean {
+  return !!m.snag && !!m.cables[m.snag] && !isTied(m, m.snag) && !!m.mounts['fan-rear-0'];
+}
+
 export function setTied(m: MachineState, srcId: string, on: boolean): void {
   m.tied ??= {};
-  if (on) m.tied[srcId] = true;
+  if (on) {
+    m.tied[srcId] = true;
+    if (m.snag === srcId) m.snag = undefined;
+  }
   else delete m.tied[srcId];
 }
 

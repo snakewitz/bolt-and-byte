@@ -144,6 +144,8 @@ export interface DriveSw {
   os: 'none' | 'ok' | 'corrupt';
   drivers: { chipset: boolean; gpu: boolean; lan: boolean };
   malware: boolean;
+  /** No free space left. */
+  full?: boolean;
 }
 
 export interface PartInstance {
@@ -156,6 +158,8 @@ export interface PartInstance {
   fault?: string;
   serial: string;
   origin: 'new' | 'used' | 'customer';
+  /** Coffee stains left to wipe away (motherboards only). */
+  stains?: number;
   /** Remaining uses for consumables (thermal paste). */
   uses?: number;
   /** Drives only: installed operating system and drivers (undefined = healthy default). */

@@ -13,6 +13,8 @@ import type { PartModels } from './models';
 import { partPose } from './partPose';
 import { CableView } from './cableView';
 import type { BootResult } from '../sim/boot/boot';
+import type { FanMode } from '../sim/diag/senses';
+import { FaultFx } from './faultFx';
 
 export type Hit =
   | { kind: 'fastener'; id: string; dist: number }
@@ -31,6 +33,16 @@ const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
 /** Height of the seat plane over the fastener position: standoffs stand on the tray, 7.6 mm below the board surface. */
 const seat = (type: string): number => (type === 'standoff' ? -0.0076 : 0);
 const ghostMats = { ok: new THREE.MeshBasicMaterial({ color: 0x4cff7a, transparent: true, opacity: 0.38, depthWrite: false }), issue: new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.4, depthWrite: false }), blocked: new THREE.MeshBasicMaterial({ color: 0xff5a4c, transparent: true, opacity: 0.4, depthWrite: false }) };
+
+interface Fan { slot: string; rotor: THREE.Object3D; disc: THREE.Object3D | null }
+
+const AXIS_Z = new THREE.Vector3(0, 0, 1);
+/** A part that is not pushed in all the way: one end sticks out of its slot, clearly crooked. */
+function slipOut(root: THREE.Object3D, kind: SlotDef['kind']): void {
+  root.position.x -= kind === 'dimm' ? 0.006 : 0.012;
+  if (kind === 'dimm') root.rotateOnWorldAxis(AXIS_Z, 0.085);
+  else if (kind === 'pcie') root.rotateOnWorldAxis(AXIS_Y, -0.09);
+}
 
 /** Renders the machine contents (parts, fasteners, slot hit boxes) inside the bench machine's case space. */
 export class BuildView {
@@ -51,17 +63,21 @@ export class BuildView {
   private visuals = new Map<string, Visual>();
   private tempScrew = new THREE.Mesh(fastenerGeometry('mobo'), atlas().material);
   private progressId: string | null = null;
-  private fanW = 0;
   private tmpV = new THREE.Vector3();
   private tmpA = new THREE.Vector3();
   readonly cables = new CableView();
-  private rotors: THREE.Object3D[] = [];
   private leds = new Map<string, THREE.Mesh>();
   private qMat: THREE.MeshStandardMaterial | null = null;
   private qCanvas = document.createElement('canvas');
   private qTex = new THREE.CanvasTexture(this.qCanvas);
   private power: { res: BootResult | null; on: boolean } = { res: null, on: false };
-  spin = false;
+  /** How the fans of a part move (null = the PC is off). Set every frame by the rig. */
+  fanMode: ((slot: string) => FanMode) | null = null;
+  readonly fx = new FaultFx();
+  private fans: Fan[] = [];
+  private speeds = new Map<string, number>();
+  private pops = new Map<string, number>();
+  private time = 0;
   private ring = new THREE.Mesh(new THREE.TorusGeometry(0.009, 0.0012, 6, 20), new THREE.MeshBasicMaterial({ color: 0xffb347, depthTest: false }));
 
   constructor(private models: PartModels, private machine: BenchMachine) {
@@ -71,7 +87,7 @@ export class BuildView {
     this.qCanvas.height = 32;
     this.ring.visible = false;
     this.ring.renderOrder = 20;
-    this.group.add(this.ring, this.hints.group);
+    this.group.add(this.ring, this.hints.group, this.fx.group);
     machine.tilt.add(this.group);
   }
 
@@ -92,6 +108,7 @@ export class BuildView {
         const pose = partPose(s, def);
         root.position.copy(pose.pos);
         root.quaternion.copy(pose.quat);
+        if ((m.quality[s.id] ?? 1) < 0.5) slipOut(root, s.kind);
         root.traverse((o) => {
           o.userData['slotId'] = s.id;
           if ((o as THREE.Mesh).isMesh) this.partMeshes.push(o);
@@ -110,6 +127,7 @@ export class BuildView {
       }
     }
     this.cables.rebuild(m, parts, heldCable, true);
+    this.fx.rebuild(m, parts, this.partRoots);
     this.collectPower();
     for (const f of fastenersFor(m, parts)) {
       if (f.requires && !m.mounts[f.requires]) continue;
@@ -148,7 +166,7 @@ export class BuildView {
     this.fastenerPos.clear();
     this.visuals.clear();
     this.progressId = null;
-    this.rotors = [];
+    this.fans = [];
     this.leds.clear();
   }
 
@@ -293,9 +311,9 @@ export class BuildView {
   }
 
   private collectPower(): void {
-    for (const root of this.partRoots.values()) {
+    for (const [slot, root] of this.partRoots) {
       root.traverse((o) => {
-        if (o.name === 'rotor') this.rotors.push(o);
+        if (o.name === 'rotor') this.fans.push({ slot, rotor: o, disc: o.parent?.children.find((c) => (c as THREE.Mesh).material === fanBlurMat) ?? null });
         if (o.name.startsWith('led-')) this.leds.set(o.name.slice(4), o as THREE.Mesh);
         if (o.name === 'qcode') {
           this.qMat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
@@ -334,13 +352,55 @@ export class BuildView {
     this.qTex.needsUpdate = true;
   }
 
+  /** Let the part in this slot slide into its place (after swapping it for a test part). */
+  pop(slot: string): void {
+    this.pops.set(slot, 1);
+  }
+
+  private tickPops(dt: number): void {
+    for (const [slot, k] of this.pops) {
+      const root = this.partRoots.get(slot);
+      const next = Math.max(0, k - dt / 0.45);
+      if (root) root.position.x -= (next ** 2 - (this.popped.get(slot) ?? 0)) * 0.13;
+      this.popped.set(slot, next ** 2);
+      if (next > 0) this.pops.set(slot, next);
+      else {
+        this.pops.delete(slot);
+        this.popped.delete(slot);
+      }
+    }
+  }
+  private popped = new Map<string, number>();
+
+  /** Every part has its own fan speed. Blades slow to a visible crawl under a blur disc, like a real fan seen at 60 fps. */
+  private tickFans(dt: number): void {
+    this.time += dt;
+    let top = 0;
+    for (const f of this.fans) {
+      const mode = this.fanMode?.(f.slot) ?? 'still';
+      const key = f.slot;
+      const on = mode === 'spin' || mode === 'wobble';
+      if (this.fans.find((x) => x.slot === key) === f) {
+        const w = this.speeds.get(key) ?? 0;
+        this.speeds.set(key, w + ((on ? 28 : 0) - w) * (1 - Math.exp(-(on ? 1.5 : 0.7) * dt)));
+      }
+      const w = this.speeds.get(key) ?? 0;
+      top = Math.max(top, w);
+      if (f.disc) f.disc.visible = w > 8 && mode !== 'wobble';
+      const axis = (f.rotor.userData['spinAxis'] as 'y' | 'z' | undefined) ?? 'z';
+      if (mode === 'twitch') f.rotor.rotation[axis] += Math.sin(this.time * 31) * Math.max(0, Math.sin(this.time * 6)) * 5 * dt;
+      else if (w > 0.05) f.rotor.rotation[axis] += Math.min(w, 9) * dt;
+      f.rotor.rotation.x = mode === 'wobble' ? Math.sin(this.time * 38) * 0.07 : 0;
+    }
+    fanBlurMat.opacity = Math.min(0.8, Math.max(0, (top - 8) / 14));
+  }
+
   tick(dt: number): void {
     this.cables.tick(dt, !this.machine.panelClosed, this.machine.state.laid);
     this.hints.update(dt, (id) => (this.visuals.get(id)?.tight ? this.fastenerPos.get(id) : undefined));
-    this.fanW += ((this.spin ? 28 : 0) - this.fanW) * (1 - Math.exp(-(this.spin ? 1.5 : 0.7) * dt));
-    fanBlurMat.opacity = Math.min(0.8, Math.max(0, (this.fanW - 8) / 14));
-    if (this.fanW < 0.05) return;
-    // blades slow to a visible crawl under a blur disc, like a real fan seen at 60 fps
-    for (const r of this.rotors) r.rotation[(r.userData['spinAxis'] as 'y' | 'z' | undefined) ?? 'z'] += Math.min(this.fanW, 9) * dt;
+    this.fx.tick(dt);
+    this.fx.setLight(this.power.on ? this.power.res : null, !this.machine.panelClosed);
+    this.tickPops(dt);
+    this.tickFans(dt);
   }
 }

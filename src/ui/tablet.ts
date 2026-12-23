@@ -1,4 +1,4 @@
-import { FAULTS } from '../data/faults';
+import { FAULTS, type FaultDef, type FaultId } from '../data/faults';
 import { CATEGORY_LABELS, PART_CATALOG } from '../data/parts';
 import { MAX_ROUNDS, quoteTotal, type Job, type Quote } from '../sim/jobs/jobs';
 
@@ -12,6 +12,8 @@ export interface JobApi {
   hints: () => 'off' | 'subtle' | 'strong';
   hintCharges: () => number;
   useHint: () => string;
+  /** Faults that are still in the PC. */
+  hintFaults: () => FaultId[];
 }
 
 export interface ProgressApi {
@@ -102,6 +104,18 @@ export class Tablet {
     parent.appendChild(b);
   }
 
+  /** A hint explains the fault for people who know nothing about PCs: what it is, how to tell, what to do. */
+  private hint(parent: HTMLElement, f: FaultDef): void {
+    const box = document.createElement('div');
+    box.className = 'job-hint';
+    this.text(box, `Hint: ${f.name}`, 'job-hint-name');
+    for (const [head, body] of [['What is wrong?', f.what], ['How can I tell?', f.kb], ['What do I do?', f.fix]] as const) {
+      this.text(box, head, 'job-hint-head');
+      this.text(box, body);
+    }
+    parent.appendChild(box);
+  }
+
   private renderJob(): void {
     const api = this.jobs;
     this.body.appendChild(Object.assign(document.createElement('h2'), { textContent: 'Current job' }));
@@ -152,11 +166,12 @@ export class Tablet {
       if (job.state === 'repairing') this.btn(card, 'Repair done: notify customer', () => act(api.notify));
       if (job.state === 'repairing' || job.state === 'waiting-pickup') this.btn(card, 'Skip time', () => act(api.skip), true);
       const h = api.hints();
-      if (h === 'off' && api.hintCharges() > 0) this.btn(card, `Use a hint charge (${api.hintCharges()} left)`, () => act(api.useHint), true);
+      if (h === 'off' && api.hintCharges() > 0) this.btn(card, `Give me a hint (${api.hintCharges()} left)`, () => act(api.useHint), true);
       if (h !== 'off' || job.hinted) {
-        this.text(card, 'Knowledge base:', 'muted');
-        const kb = h === 'strong' ? job.faults.map((f) => FAULTS[f].kb) : [FAULTS[job.faults[0]!].kb];
-        for (const t of kb) this.text(card, `\u2022 ${t}`, 'muted');
+        const left = api.hintFaults();
+        if (!left.length) this.text(card, 'Hint: everything is fixed. Close the PC and notify the customer.', 'muted');
+        for (const f of h === 'strong' ? left : left.slice(0, 1)) this.hint(card, FAULTS[f]);
+        if (h !== 'strong' && left.length > 1) this.text(card, 'There is one more problem. Its hint shows up when this one is fixed.', 'muted');
       }
     }
     msg.className = 'muted job-msg';

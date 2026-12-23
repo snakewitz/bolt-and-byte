@@ -3,7 +3,7 @@ import { getPart } from '../data/parts';
 import type { BootResult, Rig } from '../sim/boot/boot';
 import type { MachineState } from '../sim/machine/types';
 import type { PartInstance } from '../sim/parts/types';
-import { DRIVER_LABEL, benchmark, bootDriveOf, cleanMalware, devices, driverSource, installDriver, installOs, network, ramTest, smart, swOf, type BenchScore, type DriverId } from '../sim/software/software';
+import { DRIVER_LABEL, benchmark, bootDriveOf, cleanMalware, cleanUpDisk, sluggish, devices, driverSource, installDriver, installOs, network, ramTest, smart, swOf, type BenchScore, type DriverId } from '../sim/software/software';
 
 export interface MonitorSnapshot {
   rig: Rig;
@@ -85,7 +85,7 @@ export class MonitorApp {
 
   /** Redraw only when something visible changed (the clock only matters during POST). */
   private key(s: MonitorSnapshot): string {
-    return JSON.stringify([s.res?.screen, s.on, s.rig, s.t < 2.3 ? Math.floor(s.t * 4) : 99, s.stressRunning, s.res?.cpuTempC, s.res?.shutdown]);
+    return JSON.stringify([s.res?.screen, s.res?.artifacts, s.on, s.rig, s.t < 2.3 ? Math.floor(s.t * 4) : 99, s.stressRunning, s.res?.cpuTempC, s.res?.shutdown]);
   }
 
   private work(label: string, ms: number, done: () => void): void {
@@ -114,7 +114,12 @@ export class MonitorApp {
       case 'xmp': s.m.bios = { xmp: !s.m.bios?.xmp }; this.c.changed(); break;
       case 'cmos': s.m.bios = { xmp: false }; this.note = 'CMOS cleared: settings reset to defaults.'; this.c.changed(); break;
       case 'usb': this.c.setRig({ usb: v as Rig['usb'] }); break;
-      case 'app': this.app = (v || null) as App | null; this.note = ''; break;
+      case 'app':
+        this.note = '';
+        if (v && sluggish(s.m, s.parts)) return this.work('Loading... please wait...', 1900, () => { this.app = v as App; });
+        this.app = (v || null) as App | null;
+        break;
+      case 'tidy': return this.work('Cleaning up old files...', 2200, () => { const d = this.drive(); if (d) cleanUpDisk(d); this.note = 'Done! 310 GB of old files are gone. Everything is quick again.'; });
       case 'install': return this.work('Installing Bolt OS...', 3000, () => { const d = this.drive(); if (d) installOs(d); this.note = 'Installation complete. Take out the USB stick (front port of the case), then restart with the power button.'; });
       case 'memtest': return this.work('Testing memory...', 2500, () => { this.note = ramTest(s.m, s.parts).text; });
       case 'driver': return this.work(`Installing ${DRIVER_LABEL[v as DriverId]}...`, 1500, () => { const d = this.drive(); if (d) installDriver(d, v as DriverId); });
@@ -133,6 +138,7 @@ export class MonitorApp {
     const top = this.el.querySelector('.mon-top')!;
     top.innerHTML = `<button data-a="bios"${s.rig.keyboard ? '' : ' disabled'}>${this.bios ? 'Exit BIOS' : 'BIOS (Del)'}</button><span class="mon-fill"></span><button data-a="close">Close (Esc)</button>`;
     this.body.innerHTML = this.content(s);
+    this.body.classList.toggle('mon-glitch', !!s.on && !!s.res?.artifacts && s.res.screen !== 'off' && s.res.screen !== 'no-signal');
   }
 
   private content(s: MonitorSnapshot): string {
@@ -193,7 +199,7 @@ export class MonitorApp {
       case 'disk': {
         if (!d) return '<p>No drive found.</p>';
         const r = smart(d);
-        return `<p>${esc(getPart(d.defId).name)}<br>Health: ${r.health} %<br>${esc(r.text)}</p>`;
+        return `<p>${esc(getPart(d.defId).name)}<br>Health: ${r.health} %<br>${esc(r.text)}</p>${swOf(d).full ? '<p class="bad">Free space: 0.2 GB (almost nothing left!)</p><button data-a="tidy">Clean up old files</button>' : '<p>Free space: plenty</p>'}${note}`;
       }
       case 'bench': {
         const b = this.bench;

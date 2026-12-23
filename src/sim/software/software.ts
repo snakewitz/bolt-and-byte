@@ -40,12 +40,24 @@ export function cleanMalware(inst: PartInstance): void {
   inst.sw = sw;
 }
 
+export function cleanUpDisk(inst: PartInstance): void {
+  inst.sw = { ...swOf(inst), full: false };
+}
+
+/** Programs take ages to open: the drive is full or worn out. */
+export function sluggish(m: MachineState, parts: Parts): boolean {
+  const d = bootDriveOf(m, parts);
+  return !!d && (d.fault === 'drive-worn' || !!swOf(d).full);
+}
+
 /** Plain-language list of software problems (empty = healthy). Used by the final check and the tests. */
 export function softwareIssues(m: MachineState, parts: Parts): string[] {
   const d = bootDriveOf(m, parts);
   if (!d) return [];
   const sw = swOf(d);
   const out: string[] = [];
+  if (d.fault === 'drive-worn') out.push('The drive is worn out');
+  if (sw.full) out.push('The drive is full');
   if (sw.os === 'none') out.push('No operating system installed');
   if (sw.os === 'corrupt') out.push('Operating system is corrupted');
   if (sw.os === 'ok') {
@@ -97,6 +109,7 @@ export function network(rig: Rig, m: MachineState, parts: Parts): NetStatus {
 
 export function smart(inst: PartInstance): { health: number; text: string } {
   if (inst.fault === 'ssd-dead') return { health: 0, text: 'FAILED: the drive reports unrecoverable errors.' };
+  if (inst.fault === 'drive-worn') return { health: 4, text: 'Critical: worn out, many files need several tries. Replace it.' };
   const health = Math.max(1, Math.round(inst.condition * 100));
   return { health, text: health > 70 ? 'Healthy' : health > 30 ? 'Worn: back up your data' : 'Critical: replace soon' };
 }
@@ -153,7 +166,11 @@ export function benchmark(m: MachineState, parts: Parts, res: BootResult): Bench
     if (!m.bios?.xmp && speed < rated) notes.push(`Memory runs at ${speed} MT/s instead of ${rated}. Enable XMP/EXPO in the BIOS.`);
     if (dimms.length === 1) notes.push('Only one memory stick: single channel.');
   }
-  const diskS = drv ? (drv.kind === 'm2-nvme' ? 3200 : drv.kind === 'ssd25' || drv.kind === 'm2-sata' ? 900 : 180) : 0;
+  let diskS = drv ? (drv.kind === 'm2-nvme' ? 3200 : drv.kind === 'ssd25' || drv.kind === 'm2-sata' ? 900 : 180) : 0;
+  if (sluggish(m, parts)) {
+    diskS = Math.round(diskS * 0.08);
+    notes.push('The drive is extremely slow. Have a look at the Disk app.');
+  }
   const total = Math.round(cpuS * 0.4 + gpuS * 0.35 + ramS * 0.15 + diskS * 0.1);
   return { cpu: cpuS, gpu: gpuS, ram: ramS, disk: diskS, total, notes };
 }

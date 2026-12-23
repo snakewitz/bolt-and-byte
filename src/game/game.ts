@@ -42,6 +42,9 @@ import { BenchMachine } from './benchMachine';
 import { BuildController, type Hover } from './buildController';
 import { BuildView } from './buildView';
 import { CRATE, buildCrate } from './crateModel';
+import { KIT, TestKitBox } from './testKitBox';
+import { boardLight } from '../sim/diag/senses';
+import type { FaultId } from '../data/faults';
 import { PartModels } from './models';
 import { RigController } from './rigController';
 import { autoCable } from '../sim/machine/ports';
@@ -87,6 +90,7 @@ const BENCH_KEYS: [string, string][] = [
   ['F', 'Lay the PC down'],
   ['X', 'Side panel on / off (the side you look at)'],
   ['V', 'Tie down all cables'],
+  ['B', 'Swap the part you point at for a test part (and back)'],
   ['G', 'Put the cable in your hand away'],
   ['Space', 'Back to the shop'],
 ];
@@ -193,6 +197,7 @@ export class Game {
       hints: () => this.settings.get().hints,
       hintCharges: () => this.state.hintCharges,
       useHint: () => this.jobs.useHint(),
+      hintFaults: () => this.jobs.hintFaults(),
     }, {
       info: () => ({
         points: perkPoints(this.state),
@@ -322,6 +327,9 @@ export class Game {
       this.scene,
     );
     this.itemsView = items;
+    this.kitBox = new TestKitBox(this.models);
+    this.scene.add(this.kitBox.root);
+    this.shop.blockers.push({ min: { x: KIT.x - KIT.w / 2, y: KIT.y, z: KIT.z - KIT.d / 2 }, max: { x: KIT.x + KIT.w / 2, y: KIT.y + KIT.h, z: KIT.z + KIT.d / 2 } });
     this.buildView = new BuildView(this.models, this.machine);
     const ring = document.createElement('div');
     ring.className = 'screw-ring';
@@ -341,6 +349,7 @@ export class Game {
       ring,
       rng: this.rng,
       fx: () => effects(this.state),
+      notice: (slot) => this.rig?.oddAt(slot) ?? (slot === 'mobo' && this.rig?.on ? (boardLight(this.rig.res)?.text ?? null) : null),
       onChange: () => this.rig?.hardwareChanged(),
     });
     this.rig = new RigController({ state: this.state, view: this.buildView, audio: this.audio, toast: (t) => this.hud.toast(t), hints: () => this.settings.get().hints !== 'off' });
@@ -416,6 +425,7 @@ export class Game {
   }
 
   private itemsView: ItemsView;
+  private kitBox: TestKitBox;
   private rigWorld!: RigWorld;
   private store!: PartPortStore;
 
@@ -661,6 +671,8 @@ export class Game {
     this.build.sync(tool);
     this.buildView.tick(dt);
     this.monitor.tick();
+    this.audio.nearPc = Math.max(0.12, Math.min(1, 1.35 - this.camera.position.distanceTo(this.machine.root.position) / 4.5));
+    this.kitBox.update(this.state.build);
     this.rig.update(dt);
     this.rigWorld.update(dt);
     let bh: Hover | null = null;
@@ -782,6 +794,7 @@ export class Game {
       else this.interaction.trigger('E', mode);
     }
     if (k.wasPressed('KeyV') && mode === 'bench') void this.build.tidyAll();
+    if (k.wasPressed('KeyB') && mode === 'bench' && this.hover?.hit.kind === 'part') this.build.swapTest(this.hover.hit.id);
     if (k.wasPressed('KeyT') && mode === 'bench') this.machine.turnAround();
     if (k.wasPressed('KeyH') && this.overlay === 'none') this.hud.toggleObjective();
     if (k.wasPressed('KeyX') && mode === 'bench') {
@@ -883,6 +896,9 @@ export class Game {
     held: (): string | null => this.state.heldId,
     place: (): boolean => this.carry.tryPlace(),
     takePart: (id: string): void => this.takePart(id),
+    swapTest: (slot: string): void => this.build.swapTest(slot),
+    /** Replace the PC on the bench by a random one with exactly this fault. */
+    faultPc: (fault: FaultId, seed: number): void => this.jobs.faultPc(fault, seed),
     installHeld: (slot: string): Promise<void> => this.build.install(slot),
     removeFrom: (slot: string): void => this.build.remove(slot),
     setFastener: (id: string, on: boolean): void => {

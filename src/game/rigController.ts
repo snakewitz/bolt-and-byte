@@ -3,8 +3,12 @@ import { deriveRig } from '../sim/rig/wiring';
 import { mountedDef, slotsFor } from '../sim/machine/layout';
 import type { SaveGame } from '../sim/core/save';
 import type { CpuDef, GpuDef, RamDef, StorageDef } from '../sim/parts/types';
+import { fanMode, senses, type Sense } from '../sim/diag/senses';
+import { guiltyParts, testPartName } from '../sim/diag/testKit';
 import type { AudioManager } from './audio';
 import type { BuildView } from './buildView';
+
+const NO_KINDS: Sense['kind'][] = [];
 
 export interface RigDeps {
   state: SaveGame;
@@ -23,6 +27,10 @@ export class RigController {
   private stressLeft = 0;
   private offIn = -1;
   private stress = false;
+  private odd: Sense[] = [];
+  private kinds: Sense['kind'][] = [];
+  /** Things the player notices one after the other after switching on: [seconds, text]. */
+  private notes: [number, string][] = [];
 
   constructor(private d: RigDeps) {
     this.refresh();
@@ -36,6 +44,8 @@ export class RigController {
   /** Recompute what the world looks like after a change. */
   refresh(): void {
     this.standby = this.sim(false, false);
+    this.odd = senses(this.d.state.build, this.d.state.parts);
+    this.kinds = this.odd.map((o) => o.kind);
     if (this.on) this.res = this.sim(true, this.stress);
   }
 
@@ -68,6 +78,19 @@ export class RigController {
     this.stress = false;
     this.stressLeft = 0;
     this.offIn = -1;
+    this.notes = [];
+  }
+
+  /** What is odd about the part in this slot right now (only while the PC runs; the smell of coffee always). */
+  oddAt(slot: string): string | null {
+    return this.odd.find((o) => o.slot === slot && (o.kind === 'coffee' || (this.on && !!this.res?.powered)))?.text ?? null;
+  }
+
+  /** Does it work with the test part, and would it fail without? Then the case is solved. */
+  private verdict(stress: boolean): string | null {
+    const s = this.d.state;
+    const bad = guiltyParts(s.build, s.parts, s.rig, stress);
+    return bad.length ? `It works with your test ${testPartName(bad[0]!)}! So the ${testPartName(bad[0]!)} of this PC is broken.` : null;
   }
 
   press(): void {
@@ -78,16 +101,23 @@ export class RigController {
       return;
     }
     const r = this.sim(true, false);
+    const burnt = this.odd.find((o) => o.kind === 'smoke');
+    if (burnt) {
+      this.d.audio.zap();
+      this.d.view.fx.smoke();
+    }
     if (!r.powered && !r.shutdown) {
-      this.d.toast(r.standby ? 'You press the power button... nothing happens' : 'Nothing happens');
+      this.d.toast(burnt ? burnt.text : r.standby ? 'You press the power button... nothing happens' : 'Nothing happens');
       return;
     }
-    if (r.warning) this.d.toast(r.warning);
+    const heard = this.odd.map((o) => o.text);
+    if (r.shutdown) for (const h of heard) this.d.toast(h);
     this.on = true;
     this.t = 0;
     this.res = r;
     if (r.beeps.length) setTimeout(() => this.d.audio.beeps(r.beeps), 500);
     if (r.shutdown) this.offIn = 1.2;
+    else this.notes = [...heard, ...(this.verdict(false) ? [this.verdict(false)!] : [])].map((t, i) => [2.4 + i * 3, t]);
   }
 
   runStress(): void {
@@ -117,10 +147,13 @@ export class RigController {
   update(dt: number): void {
     if (this.on) {
       this.t += dt;
+      if (this.notes[0] && this.t >= this.notes[0][0]) this.d.toast(this.notes.shift()![1]);
       if (this.stressLeft > 0) {
         this.stressLeft -= dt;
         if (this.stressLeft <= 0 && !this.res?.shutdown) {
           this.d.toast(`Stress test passed (CPU peaked at ${this.res?.cpuTempC ?? 0}\u00b0C, ${this.res?.powerW ?? 0} W)`);
+          const v = this.verdict(true);
+          if (v && !this.verdict(false)) this.d.toast(v);
           this.stress = false;
           this.res = this.sim(true, false);
         }
@@ -137,8 +170,13 @@ export class RigController {
     }
     const r = this.on ? this.res : this.standby;
     const alive = this.on && !!this.res && !this.res.shutdown;
-    this.d.view.spin = alive && !!this.res && (this.res.caseFans || this.res.cpuFan);
-    this.d.audio.setFan(this.d.view.spin, this.stress ? 1 : 0, this.stress && alive && !!this.d.state.build.mounts['pcie-0']);
+    const { build, parts } = this.d.state;
+    const live = alive ? this.res : null;
+    this.d.view.fanMode = live ? (slot) => fanMode(build, parts, slot, live) : null;
+    // fans get audibly faster when the processor runs hot
+    const heat = live ? Math.max(0, Math.min(0.9, (live.cpuTempC - 60) / 35)) : 0;
+    this.d.audio.setOdd(live?.powered ? this.kinds : NO_KINDS);
+    this.d.audio.setFan(!!live?.powered, this.stress ? 1 : heat, this.stress && alive && !!this.d.state.build.mounts['pcie-0']);
     this.d.view.setPower(r, this.on);
   }
 }

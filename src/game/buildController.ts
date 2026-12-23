@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { getPart } from '../data/parts';
 import { TOOLS } from '../data/tools';
 import { loupeAt, meterAt, psuTest } from '../sim/diag/diag';
+import { borrowTestPart, isTesting, returnTestPart, testPartName } from '../sim/diag/testKit';
+import { wipeStain } from '../sim/jobs/faultLogic';
 import { checkMount } from '../sim/machine/compat';
 import { fastenersFor, slotById } from '../sim/machine/layout';
 import { canRemoveCase, canSetFastener, canUnmount, screwsHolding, installCase, mountPart, panelLocked, removeCase, setFastener, unmountPart } from '../sim/machine/machine';
@@ -40,6 +42,8 @@ export interface BuildDeps {
   rng: Rng;
   fx: () => Effects;
   onChange?: () => void;
+  /** What the player notices at this part right now (noise, smell), or the meaning of the lit fault light. */
+  notice: (slot: string) => string | null;
   /** Setting: glow on the screws of the part under the cursor. */
   screwHints: () => boolean;
 }
@@ -165,7 +169,12 @@ export class BuildController {
         const inst = uid ? state.parts[uid] : undefined;
         if (!inst) return null;
         const lines: string[] = [];
-        if (!held && !this.heldCable && this.d.screwHints()) view.hintScrews(screwsHolding(m, state.parts, hit.id));
+        const borrowed = isTesting(m, hit.id);
+        const odd = this.d.notice(hit.id);
+        if (odd) lines.push(odd);
+        if (hit.id === 'mobo' && inst.stains) lines.push(`E \u2013 Wipe the coffee away (${inst.stains} left)`);
+        if (hit.id === 'mobo' && tool === 'multimeter' && inst.fault === 'cmos-battery') lines.push('E \u2013 Swap the battery');
+        if (!borrowed && !held && !this.heldCable && this.d.screwHints()) view.hintScrews(screwsHolding(m, state.parts, hit.id));
         if (tool === 'loupe') lines.push(`\u{1F50D} ${loupeAt(m, state.parts, { slot: hit.id }) ?? 'Looks fine.'}`);
         else if (tool === 'multimeter') lines.push(`\u{1F4DF} ${meterAt(m, state.parts, state.rig, { slot: hit.id }) ?? 'Nothing to measure here.'}`);
         else if (tool === 'psutester') lines.push(hit.id === 'psu' ? 'LMB \u2013 Test the power supply' : 'Use the tester on the power supply');
@@ -173,9 +182,11 @@ export class BuildController {
         else if (held?.category === 'paste' && hit.id === 'cpu') lines.push('LMB \u2013 Apply thermal paste');
         else if (!held) {
           const r = canUnmount(m, state.parts, hit.id);
-          lines.push(r.ok ? 'LMB \u2013 Remove' : r.reason ?? "Can't remove this yet");
+          if (!borrowed) lines.push(r.ok ? 'LMB \u2013 Remove' : r.reason ?? "Can't remove this yet");
+          const kit = testPartName(hit.id);
+          if (kit) lines.push(borrowed ? `B \u2013 Put the PC's own ${kit} back` : `B \u2013 Try your test ${kit} instead`);
         }
-        return { hit, name: getPart(inst.defId).name, lines, object: view.partObject(hit.id) };
+        return { hit, name: borrowed ? `Your test ${testPartName(hit.id)}` : getPart(inst.defId).name, lines, object: view.partObject(hit.id) };
       }
       case 'shell': {
         const c = this.caseDef();
@@ -296,7 +307,7 @@ export class BuildController {
   secondary(h: Hover): void {
     if (this.busy) return;
     if (h.hit.kind === 'port') return this.toggleTie(h.hit.id);
-    if (h.hit.kind === 'part' && h.hit.id === 'mobo') return this.swapBattery();
+    if (h.hit.kind === 'part' && h.hit.id === 'mobo') return this.wipeCoffee() ? undefined : this.swapBattery();
     if (h.hit.kind !== 'shell' || this.d.state.heldId) return;
     const m = this.d.state.build;
     if (!this.caseDef()) return;
@@ -308,6 +319,36 @@ export class BuildController {
     if (uid) this.giveToHands(uid);
     this.d.audio.clack(0.8);
     this.invalidate();
+  }
+
+  /** B: swap the part for the shop's test part, or put the PC's own part back. No screws needed. */
+  swapTest(slot: string): void {
+    const { state, audio, toast, view } = this.d;
+    const kit = testPartName(slot);
+    if (this.busy || !state.build.mounts[slot]) return;
+    if (!kit) return toast('Your test kit holds a power supply, memory, a graphics card and a drive');
+    if (state.heldId || this.heldCable) return this.fail('Put down what you are holding first');
+    const back = isTesting(state.build, slot);
+    if (back) returnTestPart(state.build, state.parts, slot);
+    else borrowTestPart(state.build, state.parts, slot, () => `p${state.nextId++}`);
+    audio.clack(0.4);
+    this.invalidate();
+    view.pop(slot);
+    setTimeout(() => audio.seat(), this.instant ? 0 : 380);
+    toast(back ? `The PC's own ${kit} is back in, pushed in firmly.` : `Your test ${kit} is in. Switch the PC on: does it work now? (B puts the old one back)`);
+  }
+
+  private wipeCoffee(): boolean {
+    const { state, audio, toast } = this.d;
+    const board = state.parts[state.build.mounts['mobo'] ?? ''];
+    if (!board || !wipeStain(board)) return false;
+    audio.wipe();
+    if (!board.stains) {
+      audio.seat();
+      toast('Spotless! The motherboard is clean and dry again.');
+    }
+    this.invalidate();
+    return true;
   }
 
   private swapBattery(): void {
@@ -434,6 +475,7 @@ export class BuildController {
 
   remove(slotId: string): void {
     const { state } = this.d;
+    if (isTesting(state.build, slotId)) return this.fail(`This is your own test part. Press B to put the PC's ${testPartName(slotId)} back first.`);
     const ok = canUnmount(state.build, state.parts, slotId);
     if (!ok.ok) return this.fail(ok.reason ?? "Can't remove this yet");
     const uid = unmountPart(state.build, state.parts, slotId);

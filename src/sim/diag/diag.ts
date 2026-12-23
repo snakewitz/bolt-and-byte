@@ -2,6 +2,7 @@ import { FAULTS } from '../../data/faults';
 import { getPart } from '../../data/parts';
 import { fastenersFor, mountedDef, slotsFor, type Parts } from '../machine/layout';
 import { portById } from '../machine/ports';
+import { snagged } from '../machine/tidy';
 import type { MachineState } from '../machine/types';
 import type { Rig } from '../boot/boot';
 import type { GpuDef } from '../parts/types';
@@ -18,12 +19,14 @@ export function loupeAt(m: MachineState, parts: Parts, target: LoupeTarget): str
     if (fl?.sign) return fl.sign;
     if (target.slot === 'cooler' && inst.dust > 0.5) return FAULTS.dust.sign;
     if (target.slot === 'cpu' && !m.mounts['cooler'] && m.paste !== null && m.paste < 0.3) return FAULTS['paste-dried'].sign;
+    if (target.slot === 'pcie-0' && (m.quality['pcie-0'] ?? 1) < 0.5) return FAULTS['gpu-loose'].sign;
     if (target.slot.startsWith('dimm') && (m.quality[target.slot] ?? 1) < 0.5) return FAULTS['ram-loose'].sign;
     return null;
   }
   const p = portById(m, parts, target.port);
   if (!p) return null;
   if (target.port === 'case:fp' && m.damage['fp']) return FAULTS['fp-misplugged'].sign;
+  if (snagged(m) && (p.id === m.snag || p.id === m.cables[m.snag!])) return FAULTS['cable-in-fan'].sign;
   if (p.side === 'src' && !m.cables[p.id]) {
     if (p.type === 'eps8') return FAULTS['eps-missing'].sign;
     if (p.type === 'atx24') return FAULTS['atx24-missing'].sign;

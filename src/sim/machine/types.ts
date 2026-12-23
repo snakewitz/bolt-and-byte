@@ -51,6 +51,10 @@ export interface MachineState {
   cables: Record<string, string>;
   /** Cables fastened down with a cable tie (source port id). */
   tied?: Record<string, true>;
+  /** Cable (source port id) that hangs into the rear fan until it is tied down or unplugged. */
+  snag?: string;
+  /** Slots that hold a borrowed test part: slot id -> uid of the PC's own part, which waits in the test kit. */
+  testing?: Record<string, string>;
   /** BIOS settings. */
   bios?: { xmp: boolean };
 }

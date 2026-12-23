@@ -5,12 +5,16 @@ import { simulateBoot, type Rig } from '../boot/boot';
 import type { Rng } from '../core/rng';
 import { fastenersFor, slotsFor, type Parts } from '../machine/layout';
 import { installCase, mountPart, newMachine, setFastener } from '../machine/machine';
-import { autoCable, plug, unplug } from '../machine/ports';
+import { autoCable } from '../machine/ports';
 import { setTied } from '../machine/tidy';
-import { bootDriveOf, okSw, softwareHealthy } from '../software/software';
+import { okSw, softwareHealthy } from '../software/software';
 import type { MachineState } from '../machine/types';
-import type { CaseDef, CoolerDef, CpuDef, MotherboardDef, PartInstance } from '../parts/types';
+import type { CaseDef, MotherboardDef, PartInstance } from '../parts/types';
 import { randomPc } from './randomPc';
+import { applyFault, faultApplies, faultsClash } from './faultLogic';
+import { senses } from '../diag/senses';
+
+export { applyFault, faultApplies, faultPresent, faultsClash, repairFault } from './faultLogic';
 
 export interface Template {
   id: string;
@@ -116,121 +120,11 @@ export function buildCustomerPc(tpl: Template, nextUid: () => string, parts: Rec
   return m;
 }
 
-const slotOf = (m: MachineState, parts: Parts, pred: (inst: PartInstance) => boolean): string | undefined => Object.entries(m.mounts).find(([, uid]) => pred(parts[uid]!))?.[0];
-
-/** Some faults only make sense on some builds (e.g. a graphics power cable needs a card that has one). */
-export function faultApplies(id: FaultId, tpl: Template): boolean {
-  if (id === 'pcie-missing') return (getPart(tpl.gpu) as { power?: string[] }).power?.length !== 0;
-  // a much oversized cooler shrugs these off, and then the PC would never switch off like the customer says
-  const spare = (getPart(tpl.cooler) as CoolerDef).tdpRating / (getPart(tpl.cpu) as CpuDef).tdp;
-  if (id === 'dust' || id === 'paste-dried') return spare <= 2.3;
-  if (id === 'fan-dead' || id === 'cpu-fan-unplugged') return spare <= 2.8;
-  if (id === 'sata-data-missing') return tpl.storage.slot.startsWith('bay');
-  return true;
-}
-
-/** Faults that sit on the same thing: only one of each group per PC, two would overwrite or hide each other. */
-const FAULT_GROUPS: FaultId[][] = [
-  ['psu-dead', 'psu-weak'],
-  ['cpu-pins', 'vrm-burnt', 'bulging-caps', 'cmos-battery'],
-  ['ram-bad', 'ram-loose', 'xmp-unstable'],
-  ['ssd-dead', 'os-corrupt', 'drivers-missing', 'malware'],
-  ['fan-dead', 'cpu-fan-unplugged', 'dust', 'paste-dried'],
-  ['gpu-short', 'pcie-missing'],
-];
-export const faultsClash = (a: FaultId, b: FaultId): boolean => a === b || FAULT_GROUPS.some((g) => g.includes(a) && g.includes(b));
-
-/** Inject a fault into a healthy machine. */
-export function applyFault(id: FaultId, m: MachineState, parts: Record<string, PartInstance>): void {
-  const at = (slot: string): PartInstance => parts[m.mounts[slot]!]!;
-  switch (id) {
-    case 'psu-dead':
-    case 'psu-weak': at('psu').fault = id; break;
-    case 'gpu-short': at('pcie-0').fault = id; break;
-    case 'ram-bad': at('dimm-0').fault = id; break;
-    case 'ssd-dead': {
-      const s = slotOf(m, parts, (p) => getPart(p.defId).category === 'storage');
-      if (s) parts[m.mounts[s]!]!.fault = id;
-      break;
-    }
-    case 'ram-loose':
-      for (const s of Object.keys(m.mounts)) if (s.startsWith('dimm')) m.quality[s] = 0.3;
-      break;
-    case 'eps-missing': unplug(m, 'psu:eps8-0'); break;
-    case 'cpu-fan-unplugged': unplug(m, 'cooler:fan'); break;
-    case 'atx24-missing': unplug(m, 'psu:atx24'); break;
-    case 'sata-data-missing':
-      for (const k of Object.keys(m.cables)) if (k.startsWith('drv:') && k.endsWith(':data')) unplug(m, k);
-      break;
-    case 'pcie-missing':
-      for (const k of Object.keys(m.cables)) if (k.startsWith('psu:pcie') || k.startsWith('psu:hpwr')) unplug(m, k);
-      break;
-    case 'paste-dried': m.paste = 0.05; break;
-    case 'dust': at('cooler').dust = 0.95; break;
-    case 'fp-misplugged': m.damage['fp'] = 'misplugged'; break;
-    case 'os-corrupt': bootDriveOf(m, parts)!.sw = { ...okSw(), os: 'corrupt' }; break;
-    case 'drivers-missing': bootDriveOf(m, parts)!.sw = { ...okSw(), drivers: { chipset: false, gpu: false, lan: false } }; break;
-    case 'malware': bootDriveOf(m, parts)!.sw = { ...okSw(), malware: true }; break;
-    case 'cpu-pins':
-    case 'vrm-burnt':
-    case 'bulging-caps':
-    case 'cmos-battery': at('mobo').fault = id; break;
-    case 'fan-dead': at('cooler').fault = id; break;
-    case 'xmp-unstable':
-      for (const s of Object.keys(m.mounts)) if (s.startsWith('dimm')) parts[m.mounts[s]!]!.fault = id;
-      m.bios = { xmp: true };
-      break;
-  }
-}
-
-/** The canonical repair for a fault (what a player does by hand). Used by tests and as a reference. */
-export function repairFault(id: FaultId, m: MachineState, parts: Record<string, PartInstance>, nextUid: () => string): void {
-  const replace = (slot: string): void => {
-    const old = parts[m.mounts[slot]!]!;
-    const uid = nextUid();
-    parts[uid] = { ...old, uid, fault: undefined, condition: 1, dust: 0, origin: 'new' };
-    m.mounts[slot] = uid;
-  };
-  switch (id) {
-    case 'psu-dead':
-    case 'psu-weak': replace('psu'); break;
-    case 'gpu-short': replace('pcie-0'); break;
-    case 'ram-bad': replace(slotOf(m, parts, (p) => p.fault === 'ram-bad')!); break;
-    case 'ssd-dead': replace(slotOf(m, parts, (p) => p.fault === 'ssd-dead')!); break;
-    case 'ram-loose':
-      for (const s of Object.keys(m.mounts)) if (s.startsWith('dimm')) m.quality[s] = 1;
-      break;
-    case 'eps-missing':
-    case 'cpu-fan-unplugged':
-    case 'atx24-missing':
-    case 'sata-data-missing':
-    case 'pcie-missing': autoCable(m, parts); break;
-    case 'paste-dried': m.paste = 0.9; break;
-    case 'cpu-pins':
-    case 'vrm-burnt':
-    case 'bulging-caps': replace('mobo'); break;
-    case 'fan-dead': replace('cooler'); break;
-    case 'cmos-battery': parts[m.mounts['mobo']!]!.fault = undefined; break;
-    case 'xmp-unstable':
-      m.bios = { xmp: false };
-      for (const s of Object.keys(m.mounts)) if (s.startsWith('dimm')) parts[m.mounts[s]!]!.fault = undefined;
-      break;
-    case 'os-corrupt':
-    case 'drivers-missing':
-    case 'malware': bootDriveOf(m, parts)!.sw = okSw(); break;
-    case 'dust': parts[m.mounts['cooler']!]!.dust = 0; break;
-    case 'fp-misplugged':
-      unplug(m, 'case:fp');
-      plug(m, 'case:fp', 'mb:fp');
-      break;
-  }
-}
-
-/** Does the machine pass the final check (boots, survives a stress test, stays cool)? */
+/** Does the machine pass the final check (boots, survives a stress test, stays cool, runs quietly, holds no test parts)? */
 export function isRepaired(m: MachineState, parts: Parts): boolean {
   const hasGpu = !!m.mounts['pcie-0'];
   const r = simulateBoot({ m, parts, rig: GOOD_RIG(hasGpu), faults: [], pressed: true, stress: true });
-  return r.screen === 'os' && !r.shutdown && r.cpuTempC < 95 && r.warnings.length === 0 && softwareHealthy(m, parts);
+  return r.screen === 'os' && !r.shutdown && r.cpuTempC < 95 && r.warnings.length === 0 && !r.artifacts && softwareHealthy(m, parts) && senses(m, parts).length === 0 && Object.keys(m.testing ?? {}).length === 0;
 }
 
 export interface GeneratedJob {
@@ -261,7 +155,7 @@ export function generateJob(rng: Rng, tier: number, nextUid: () => string, now: 
     const def = FAULTS[id];
     fair += def.labor;
     if (def.replaces) {
-      const slot = def.replaces === 'psu' ? 'psu' : def.replaces === 'gpu' ? 'pcie-0' : def.replaces === 'ram' ? 'dimm-0' : def.replaces === 'mobo' ? 'mobo' : def.replaces === 'cooler' ? 'cooler' : slotsFor(m, parts).find((s) => m.mounts[s.id] && (s.kind === 'm2' || s.kind.startsWith('bay')))?.id;
+      const slot = def.replaces === 'psu' ? 'psu' : def.replaces === 'gpu' ? 'pcie-0' : def.replaces === 'ram' ? 'dimm-0' : def.replaces === 'mobo' ? 'mobo' : def.replaces === 'cooler' ? 'cooler' : def.replaces === 'fan' ? Object.keys(m.mounts).find((k) => k.startsWith('fan-')) : slotsFor(m, parts).find((s) => m.mounts[s.id] && (s.kind === 'm2' || s.kind.startsWith('bay')))?.id;
       if (slot && m.mounts[slot]) fair += Math.round(getPart(parts[m.mounts[slot]!]!.defId).price * 1.1);
     }
   }
