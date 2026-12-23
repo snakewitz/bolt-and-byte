@@ -61,6 +61,35 @@ const audit = (only) => {
   }
   return out;
 };
+/** From how many looks at the box around `slot` does a click land on it? kind: 'part' (take it out) or 'slot' (put `held` back in). */
+const clicks = ([slot, kind, held]) => {
+  const g = window.__game.game, view = g.buildView, V = g.camera.position.constructor;
+  g.build.sync('hand');
+  g.scene.updateMatrixWorld(true);
+  const pts = [];
+  if (kind === 'part') {
+    const p = new V();
+    view.partObject(slot).traverse((o) => {
+      const a = o.isMesh && o.geometry.getAttribute('position');
+      if (a) for (let i = 0; i < a.count; i += Math.max(1, Math.floor(a.count / 12))) pts.push(o.localToWorld(p.fromBufferAttribute(a, i)).clone());
+    });
+  } else {
+    const box = view.slotProxies.find((o) => o.userData.slotId === slot);
+    if (!box) return 0;
+    for (const x of [-0.3, 0, 0.3]) for (const y of [-0.3, 0, 0.3]) for (const z of [-0.3, 0, 0.3]) pts.push(box.localToWorld(new V(x, y, z)));
+  }
+  let n = 0;
+  for (const [y, z] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
+    const d = new V(1, y, z).normalize().transformDirection(view.group.matrixWorld);
+    for (const at of pts) {
+      const ray = g.interaction.raycaster.ray.clone();
+      ray.direction.copy(d); ray.origin.copy(at).addScaledVector(d, -0.6);
+      const h = view.pick(ray, false, held);
+      if (h && h.kind === kind && h.id === slot && ++n >= 5) return n;
+    }
+  }
+  return n;
+};
 const worker = async (xp) => {
   const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM_PATH ?? '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport: { width: 240, height: 135 } });
@@ -88,7 +117,9 @@ const worker = async (xp) => {
       const left = await page.evaluate(() => Object.keys(window.__game.game.state.build.mounts));
       if (!left.length) break;
       const stuck = await page.evaluate(audit, left);
-      const taken = await page.evaluate(([left, stuck]) => {
+      const [taken, notes] = await page.evaluate(([left, stuck, src]) => {
+        const clicks = new Function(`return ${src}`)();
+        const notes = [];
         const g = window.__game.game, b = g.state.build;
         const req = (line) => g.buildView.fastenerPos.get(line.split(' ')[1]).requires;
         const blocked = new Set(stuck.map(req));
@@ -97,11 +128,16 @@ const worker = async (xp) => {
         for (const s of left) {
           if (blocked.has(s)) continue;
           for (const f of screws) if (f.requires === s) g.testApi.setFastener(f.id, false);
+          const can = !Object.keys(b.mounts).some((k) => (s === 'cpu' && k === 'cooler') || (s === 'mobo' && /^(cpu|cooler|dimm|pcie|m2)/.test(k)));
+          if (can && clicks([s, 'part', null]) < 5) { notes.push(`${s} cannot be clicked`); continue; }
+          const cat = b.mounts[s] && g.models && g.state.parts[b.mounts[s]].defId;
           g.testApi.removeFrom(s);
+          if (!b.mounts[s] && clicks([s, 'slot', { cpu: 'cpu', cooler: 'cooler', mobo: 'motherboard', psu: 'psu', 'pcie-0': 'gpu' }[s] ?? (s.startsWith('dimm') ? 'ram' : s.startsWith('fan') ? 'fan' : 'storage')]) < 5) notes.push(`${s} (${cat}) cannot be put back`);
           if (!b.mounts[s]) { n++; if (g.state.heldId) g.carry.removeItem(g.state.heldId); }
         }
-        return n;
-      }, [left, stuck]);
+        return [n, notes];
+      }, [left, stuck, clicks.toString()]);
+      bad.push(...notes);
       if (!taken) { bad.push(`stuck: ${left.join(', ')}`, ...stuck); break; }
       await page.waitForTimeout(150);
     }

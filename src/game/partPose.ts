@@ -30,7 +30,11 @@ export function partPose(slot: SlotDef, def: PartDef): Pose {
   const anchor = new THREE.Vector3();
   const extra = new THREE.Vector3(); // case-space nudges
   switch (def.category) {
-    case 'motherboard': anchor.set(0, -h / 2 + 0.0016, 0); break;
+    case 'motherboard':
+      anchor.set(0, -h / 2 + 0.0016, 0);
+      // the slot has the size of the biggest board: smaller ones sit in its upper rear corner, like the screw holes
+      extra.set(0, (slot.size[1] - def.size[2]) / 2, (def.size[0] - slot.size[2]) / 2);
+      break;
     case 'cpu': anchor.set(0, -h / 2, 0); break;
     case 'cooler': anchor.set(def.kind === 'aio' ? -0.12 : 0, -h / 2, 0); extra.x = 0.0295; break;
     case 'gpu': anchor.set(-w / 2 + 0.0515, 0, 0); extra.set(-0.0235, -h / 2 + 0.004, 0); break;

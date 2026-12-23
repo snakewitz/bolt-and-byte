@@ -118,7 +118,7 @@ export class BuildController {
   hover(ray: THREE.Ray, tool: HotbarTool): Hover | null {
     const { state, view, machine } = this.d;
     this.target = this.heldCable && !machine.panelClosed ? view.cables.aim(ray) : null;
-    const hit: Hit | null = this.target ? { kind: 'port', id: this.target.id, dist: 0.05 } : view.pick(ray, machine.panelClosed);
+    const hit: Hit | null = this.target ? { kind: 'port', id: this.target.id, dist: 0.05 } : view.pick(ray, machine.panelClosed, this.heldDef()?.category ?? null);
     view.setHoverFastener(hit?.kind === 'fastener' ? hit.id : null);
     if (!hit) {
       view.hideGhost();

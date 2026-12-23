@@ -3,7 +3,7 @@ import { getPart } from '../data/parts';
 import { fastenersFor, standoffCovered, slotsFor, type Parts } from '../sim/machine/layout';
 import { ScrewHints } from './screwHints';
 import type { FastenerDef, MachineState, SlotDef, HotbarTool } from '../sim/machine/types';
-import type { PartDef } from '../sim/parts/types';
+import type { Category, PartDef } from '../sim/parts/types';
 import { MACHINE } from '../sim/world/bench';
 import type { BenchMachine } from './benchMachine';
 import { cloneModel, disposeClone, fanBlurMat } from './models/kit';
@@ -122,6 +122,7 @@ export class BuildView {
         if (s.kind === 'case') p.position.set(0, 0, 0);
         else p.position.set(...s.pos);
         p.userData['slotId'] = s.id;
+        p.userData['accepts'] = s.accepts;
         this.content.add(p);
         this.slotProxies.push(p);
       }
@@ -170,20 +171,28 @@ export class BuildView {
     this.leds.clear();
   }
 
-  /** Nearest thing under the ray. Fasteners win when they are about as close as anything else. */
-  pick(ray: THREE.Ray, allClosed: boolean): Hit | null {
+  /**
+   * Nearest thing under the ray. Fasteners win when they are about as close as anything else.
+   * Empty slots are invisible boxes: they never hide a part from an empty hand, and with a part in the hand only slots that take it count, before anything else.
+   */
+  pick(ray: THREE.Ray, allClosed: boolean, held: Category | null = null): Hit | null {
     this.raycaster.ray.copy(ray);
     this.raycaster.far = 14;
     this.group.updateWorldMatrix(true, true);
     const wall = this.raycaster.intersectObjects(this.machine.shellMeshes, false)[0];
     const side = wall ? this.machine.panelOf(wall.object) : null;
-    const panelClosed = allClosed || side !== null; // looking at an attached panel: nothing behind it can be reached
+    // An attached panel only hides what lies behind it. (Seen through the tray's openings, the far panel is behind everything.)
+    const panelClosed = allClosed;
+    const reach = side ? wall!.distance + 0.004 : Infinity;
     // Fasteners are tiny: snap to the one closest to the aim line (generous, angle-based) instead of needing a pixel-perfect hit
-    const snap = this.nearestFastener(ray, panelClosed ? this.outsideProxies : this.fastenerProxies);
-    const cab = panelClosed ? undefined : this.nearestPort(ray);
+    const snap = this.nearestFastener(ray, panelClosed ? this.outsideProxies : this.fastenerProxies, reach);
+    const cab = panelClosed ? undefined : this.nearestPort(ray, reach);
     let fast: { object: THREE.Object3D; distance: number } | undefined = snap ? { object: snap.obj, distance: snap.dist } : undefined;
     if (cab && (!fast || cab.distance < fast.distance - 0.02)) fast = cab;
-    const inner = panelClosed ? undefined : this.raycaster.intersectObjects([...this.partMeshes, ...this.slotProxies], false)[0];
+    const first = (list: THREE.Object3D[]): THREE.Intersection | undefined => (panelClosed ? undefined : this.raycaster.intersectObjects(list, false)[0]);
+    const slot = first(held ? this.slotProxies.filter((p) => (p.userData['accepts'] as Category[]).includes(held)) : this.slotProxies);
+    const part = first(this.partMeshes);
+    const inner = held ? slot ?? part : part ?? slot;
     const o = inner && (!wall || inner.distance < wall.distance) ? inner : wall;
     if (fast && (!o || fast.distance <= o.distance + 0.07)) {
       const pid = fast.object.userData['portId'] as string | undefined;
@@ -196,10 +205,11 @@ export class BuildView {
   }
 
   /** Cable ends can sit close together: of all that are hit, take the one the ray passes closest to. */
-  private nearestPort(ray: THREE.Ray): THREE.Intersection | undefined {
+  private nearestPort(ray: THREE.Ray, reach: number): THREE.Intersection | undefined {
     let best: THREE.Intersection | undefined;
     let bd = Infinity;
     for (const h of this.raycaster.intersectObjects(this.cables.proxies, false)) {
+      if (h.distance > reach) continue;
       const d = ray.distanceToPoint(h.object.getWorldPosition(this.tmpV));
       if (d < bd && (!best || h.distance < best.distance + 0.05)) {
         bd = d;
@@ -209,13 +219,13 @@ export class BuildView {
     return best;
   }
 
-  private nearestFastener(ray: THREE.Ray, list: THREE.Object3D[]): { obj: THREE.Object3D; dist: number } | null {
+  private nearestFastener(ray: THREE.Ray, list: THREE.Object3D[], reach: number): { obj: THREE.Object3D; dist: number } | null {
     let best: { obj: THREE.Object3D; dist: number } | null = null;
     let bd = Infinity;
     for (const p of list) {
       p.getWorldPosition(this.tmpV);
       const t = this.tmpV.clone().sub(ray.origin).dot(ray.direction);
-      if (t <= 0) continue;
+      if (t <= 0 || (t > reach && !this.outsideProxies.includes(p))) continue;
       // a screw head that points away from the camera sits on the far side of the metal: never snap to it
       const f = this.fastenerPos.get(p.userData['fastenerId'] as string);
       if (f && this.tmpA.set(...f.axis).transformDirection(this.group.matrixWorld).dot(ray.direction) > 0.1) continue;

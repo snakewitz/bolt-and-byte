@@ -141,7 +141,7 @@ export function buildBoard(d: MotherboardDef): THREE.Group {
   if (!itx) {
     chip(p, 7, 7, 11, a0 + 8, 4);
     if (d.tier >= 3) p.put(12, 3.4, 12, swatch(0x2b2d33, 0.4, 0.7), 11, a0 + 8, 0, 0.5);
-    for (let i = 0; i < 8; i++) solidCap(p, 2.6, 8.4, 6.5 + (i % 2) * 7.4, a0 + 22 + Math.floor(i / 2) * 7, C.black(), swatch(0xcda14a, 0.38, 0.8));
+    for (let i = 0; i < (atx ? 8 : 4); i++) solidCap(p, 2.6, 8.4, 6.5 + (i % 2) * 7.4, a0 + 22 + Math.floor(i / 2) * 7, C.black(), swatch(0xcda14a, 0.38, 0.8));
     mark('AUDIO', 5, a0 - 5, 2, false, true);
   }
   // ---------- support chips + small parts ----------
